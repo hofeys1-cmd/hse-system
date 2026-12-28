@@ -22,12 +22,11 @@ const auth = admin.auth();
 /** اعتبارسنجی: درخواست‌دهنده باید SUPER_ADMIN باشد */
 async function requireSuperAdmin(ctx) {
   if (!ctx.auth) throw new HttpsError("unauthenticated", "ورود الزامی است");
-  const tokenRole = ctx.auth.token.role;
-  if (tokenRole === "SUPER_ADMIN") return;
-  // بررسی از دیتابیس (برای ادمین اولیه قبل از ست‌شدن claim)
-  const snap = await db.collection("users").where("username", "==", ctx.auth.token.name || "").limit(1).get();
-  const doc = snap.docs[0];
-  if (doc && doc.data().role === "SUPER_ADMIN") return;
+  if (ctx.auth.token.role === "SUPER_ADMIN") return;
+  // برای ادمین اولیه که هنوز custom claim ندارد، نقش از سند کاربر در Firestore خوانده می‌شود
+  const uid = ctx.auth.uid;
+  const doc = uid ? await db.collection("users").doc(uid).get() : null;
+  if (doc && doc.exists && doc.data().role === "SUPER_ADMIN") return;
   throw new HttpsError("permission-denied", "فقط مدیر کل سیستم مجاز است");
 }
 
@@ -111,10 +110,13 @@ exports.setUserEnabled = onCall(async (request) => {
 /** بازیابی رمز عبور: صدور رمز موقت ۶ رقمی */
 exports.resetUserPassword = onCall(async (request) => {
   await requireSuperAdmin({ auth: request.auth });
-  const { id } = request.data || {};
+  const { id, password } = request.data || {};
   if (!id) throw new HttpsError("invalid-argument", "شناسه کاربر الزامی است");
-  const temp = String(Math.floor(100000 + Math.random() * 900000));
+  // رمز موقت ارسالی از اپ (۶ رقمی) استفاده می‌شود تا با رمز نمایش‌داده‌شده به کاربر یکسان باشد
+  const temp = (typeof password === "string" && /^\d{6}$/.test(password))
+    ? password
+    : String(Math.floor(100000 + Math.random() * 900000));
   await auth.updateUser(id, { password: temp });
   await db.collection("users").doc(id).update({ mustChangePassword: true, updatedAt: Date.now() });
-  return { ok: true };
+  return { ok: true, password: temp };
 });

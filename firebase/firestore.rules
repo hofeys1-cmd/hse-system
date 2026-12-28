@@ -67,7 +67,7 @@ service cloud.firestore {
       allow update: if signedIn() && (
         (request.auth.uid == userId
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['fullName', 'phone', 'fcmToken', 'updatedAt', 'version', 'syncState', 'lastLoginAt']))
+               .hasOnly(['fullName', 'phone', 'fcmToken', 'updatedAt', 'version', 'syncState', 'lastLoginAt', 'mustChangePassword']))
         || isSuperAdmin()
       );
       allow create, delete: if false; // فقط Cloud Function
