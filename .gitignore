@@ -1,0 +1,26 @@
+*.iml
+.gradle
+/local.properties
+.idea/
+.DS_Store
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Firebase config (contains project identifiers; keep out of VCS)
+app/google-services.json
+firebase/functions/node_modules/
+firebase/.firebaserc
+firebase/firebase.json
+service-account*.json
+
+# ابزارها و اسناد موقت کار (فقط محلی)
+_pw_tools/
+fire-docs/
+*.log
+*.txt
+!requirements.txt
+.kotlin/
+local.properties
+

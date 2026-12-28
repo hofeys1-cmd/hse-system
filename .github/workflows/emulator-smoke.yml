@@ -1,0 +1,75 @@
+name: Run App on Cloud Emulator
+
+# اپ را روی امولاتور اندروید در سرورهای گیت‌هاب اجرا می‌کند و از صفحه ورود اسکرین‌شات می‌گیرد.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'firebase/**'
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator'
+
+      - name: Enable KVM for hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Launch app in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n ir.hse.system/.MainActivity
+            sleep 20
+            adb exec-out screencap -p > screenshot-login.png
+            echo "=== Process ==="
+            adb shell pidof ir.hse.system || true
+            echo "=== Top activity ==="
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
+            echo "=== UI dump ==="
+            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml ui-dump.xml || true
+            echo "=== Logcat errors ==="
+            adb logcat -d -t 300 *:E | grep -i "ir.hse.system\|AndroidRuntime" || true
+            echo "=== Second screenshot (tap login area) ==="
+            adb shell input tap 540 1622 || true
+            sleep 3
+            adb exec-out screencap -p > screenshot-after-tap.png
+
+      - name: Upload emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-screenshots
+          path: |
+            screenshot-*.png
+            ui-dump.xml
+          if-no-files-found: warn

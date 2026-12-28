@@ -1,0 +1,285 @@
+package ir.hse.system.core.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import ir.hse.system.core.data.model.SyncState
+import kotlinx.serialization.Serializable
+
+/** رابط مشترک همه رکوردهای همگام‌شونده */
+interface Syncable {
+    val id: String
+    val createdAt: Long
+    val updatedAt: Long
+    val createdBy: String
+    val syncState: String
+    val version: Long
+}
+
+/*
+ * نکته امنیتی: passwordHash و passwordSalt فقط در دیتابیس محلی دستگاه نگهداری می‌شوند
+ * و هرگز به Cloud Firestore ارسال نمی‌شوند (مدیریت کاربران ابری از طریق Cloud Functions انجام می‌شود).
+ */
+@Serializable
+@Entity(tableName = "users", indices = [Index(value = ["username"], unique = true)])
+data class UserEntity(
+    @PrimaryKey override val id: String,
+    val username: String,
+    val fullName: String,
+    val phone: String = "",
+    val email: String = "",
+    val role: String,
+    val passwordHash: String = "",
+    val passwordSalt: String = "",
+    val enabled: Boolean = true,
+    val mustChangePassword: Boolean = false,
+    val lastLoginAt: Long = 0,
+    val fcmToken: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String = "",
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "hse_reports")
+data class HseReportEntity(
+    @PrimaryKey override val id: String,
+    val type: String,           // HseReportType
+    val title: String,
+    val description: String = "",
+    val location: String = "",
+    val severity: String,       // Severity
+    val status: String,         // HseStatus
+    val actionTaken: String = "",
+    val assigneeId: String = "",
+    val assigneeName: String = "",
+    val dueDate: Long = 0,
+    val imagePath: String = "",
+    val imageUrl: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "medical_records")
+data class MedicalRecordEntity(
+    @PrimaryKey override val id: String,
+    val type: String,           // MedicalType
+    val personName: String,
+    val description: String = "",
+    val treatment: String = "",
+    val itemsUsed: String = "",
+    val followUpDate: Long = 0,
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "fire_equipment")
+data class FireEquipmentEntity(
+    @PrimaryKey override val id: String,
+    val name: String,
+    val type: String,           // FireEquipmentType
+    val location: String = "",
+    val status: String,         // FireStatus
+    val lastServiceDate: Long = 0,
+    val nextServiceDate: Long = 0,
+    val notes: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "fire_inspections")
+data class FireInspectionEntity(
+    @PrimaryKey override val id: String,
+    val equipmentId: String,
+    val equipmentName: String,
+    val date: Long,
+    val result: String,         // PASS / FAIL
+    val deficiencies: String = "",
+    val inspectorName: String = "",
+    val newStatus: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "defense_records")
+data class DefenseRecordEntity(
+    @PrimaryKey override val id: String,
+    val type: String,           // DefenseType
+    val title: String,
+    val description: String = "",
+    val status: String,         // HseStatus
+    val dueDate: Long = 0,
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+data class ChecklistAnswer(val item: String, val ok: Boolean?, val note: String = "")
+
+@Serializable
+@Entity(tableName = "checklist_templates")
+data class ChecklistTemplateEntity(
+    @PrimaryKey override val id: String,
+    val title: String,
+    val category: String = "",
+    val itemsJson: String,      // JSON: List<String>
+    val active: Boolean = true,
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "checklist_entries")
+data class ChecklistEntryEntity(
+    @PrimaryKey override val id: String,
+    val templateId: String,
+    val templateTitle: String,
+    val category: String = "",
+    val answersJson: String,    // JSON: List<ChecklistAnswer>
+    val imagePathsJson: String = "[]",
+    val imageUrlsJson: String = "[]",
+    val note: String = "",
+    val completedById: String,
+    val completedByName: String,
+    val submittedAt: Long,
+    val approvalStatus: String, // ApprovalStatus
+    val approvedByName: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "documents")
+data class DocumentEntity(
+    @PrimaryKey override val id: String,
+    val docNumber: String,
+    val title: String,
+    val category: String = "",
+    val docVersion: String = "1.0",
+    val issueDate: Long = 0,
+    val reviewDate: Long = 0,
+    val status: String,         // DocStatus
+    val filePath: String = "",  // مسیر محلی پیوست
+    val fileUrl: String = "",   // آدرس ابری پیوست برای سایر دستگاه‌ها
+    val notes: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "instructions")
+data class InstructionEntity(
+    @PrimaryKey override val id: String,
+    val code: String,
+    val title: String,
+    val category: String = "",
+    val docVersion: String = "1.0",
+    val validUntil: Long = 0,
+    val summary: String = "",
+    val body: String = "",
+    val filePath: String = "",
+    val fileUrl: String = "",
+    val published: Boolean = false,
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
+@Entity(tableName = "instruction_reads", indices = [Index("instructionId"), Index("userId")])
+data class InstructionReadEntity(
+    @PrimaryKey override val id: String,
+    val instructionId: String,
+    val instructionCode: String = "",
+    val userId: String,
+    val userName: String,
+    val readAt: Long,
+    override val createdAt: Long = readAt,
+    override val updatedAt: Long = readAt,
+    override val createdBy: String = userId,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Entity(tableName = "activity_logs", indices = [Index("timestamp")])
+data class ActivityLogEntity(
+    @PrimaryKey val id: String,
+    val userId: String,
+    val userName: String,
+    val action: String,
+    val detail: String = "",
+    val timestamp: Long,
+    val synced: Boolean = false
+)
+
+@Entity(tableName = "sync_ops", indices = [Index("createdAt")])
+data class SyncOpEntity(
+    @PrimaryKey val id: String,
+    val collection: String,     // Firestore collection name
+    val entityId: String,
+    val payloadJson: String,
+    val opType: String,         // SyncOpType
+    val baseUpdatedAt: Long,    // نسخه سروری که این ویرایش بر مبنای آن انجام شده
+    val createdAt: Long,
+    val attempts: Int = 0,
+    val lastError: String = "",
+    val state: String = "PENDING",
+    val force: Boolean = false  // رفع تعارض: نسخه محلی جایگزین سرور شود
+)
+
+@Serializable
+@Entity(tableName = "notifications", indices = [Index("createdAt")])
+data class NotificationEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val body: String = "",
+    val type: String = "GENERAL",
+    val relatedId: String = "",
+    val createdAt: Long,
+    val read: Boolean = false
+)
+
+/** سطل بازیافت: رکوردهای حذف‌شده تا ۳۰ روز قابل بازیابی هستند */
+@Entity(tableName = "recycle_bin", indices = [Index("deletedAt")])
+data class RecycleBinEntity(
+    @PrimaryKey val id: String,
+    val collection: String,
+    val entityId: String,
+    val title: String,
+    val payloadJson: String,
+    val deletedAt: Long,
+    val deletedBy: String,
+    val deletedByName: String
+)

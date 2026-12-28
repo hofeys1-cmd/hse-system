@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hse_dark_blue">#0A2540</color>
+    <color name="hse_org_blue">#1E5F8A</color>
+    <color name="hse_safety_green">#198754</color>
+    <color name="hse_window_background">#F4F7FA</color>
+</resources>

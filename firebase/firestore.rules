@@ -1,0 +1,166 @@
+rules_version = '2';
+
+// =====================================================================
+// قوانین امنیتی Cloud Firestore — سامانه جامع مدیریت HSE
+// ---------------------------------------------------------------------
+// اصول:
+// ۱) همه دسترسی‌ها نیازمند ورود (request.auth != null) هستند.
+// ۲) مجوزها با custom claim «role» در توکن Firebase Auth کنترل می‌شوند
+//    (توسط Cloud Function امن setUserRole مقداردهی می‌شود).
+// ۳) اطلاعات بهداری فقط برای نقش‌های MEDICAL_MANAGER و SUPER_ADMIN باز است.
+// ۴) هر رکورد با createdBy و role/updatedAt اعتبارسنجی می‌شود.
+// ۵) ایجاد کاربر فقط از طریق Cloud Function (createUser) انجام می‌شود.
+// =====================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- توابع کمکی ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // نقش درخواست‌کننده از custom claim (پیش‌فرض: USER)
+    function role() {
+      return request.auth.token.role != null
+        ? request.auth.token.role
+        : 'USER';
+    }
+
+    function isSuperAdmin() { return role() == 'SUPER_ADMIN'; }
+    function isHseManager() { return role() == 'HSE_MANAGER'; }
+    function isMedicalManager() { return role() == 'MEDICAL_MANAGER'; }
+    function isFireManager() { return role() == 'FIRE_MANAGER'; }
+    function isDefenseManager() { return role() == 'DEFENSE_MANAGER'; }
+    function isDocControl() { return role() == 'DOC_CONTROL'; }
+
+    // نقش‌های دارای مجوز ویرایش HSE
+    function canEditHse() {
+      return isSuperAdmin() || isHseManager() || role() == 'USER';
+    }
+
+    // فیلدهای سیستمی که کلاینت اجازه دستکاری ندارند
+    function protectedFieldsUnchanged() {
+      return request.resource.data.diff(resource.data)
+        .affectedKeys()
+        .hasOnly([
+          'title', 'description', 'location', 'severity', 'status',
+          'actionTaken', 'assigneeId', 'assigneeName', 'dueDate',
+          'imagePath', 'imageUrl', 'updatedAt', 'version', 'syncState'
+        ]);
+    }
+
+    // ثابت ماندن createdBy و createdAt پس از ایجاد
+    function ownershipKept() {
+      return request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // ---------- کاربران ----------
+    // خواندن لیست کاربران برای همه اعضای واردشده (برای انتخاب مسئول پیگیری)
+    // ایجاد/حذف کاربر فقط از طریق Cloud Functions (Admin SDK) انجام می‌شود.
+    match /users/{userId} {
+      allow get: if signedIn();
+      allow list: if signedIn();
+      // به‌روزرسانی محدود: فقط پروفایل خودش (نام/تلفن/توکن) یا ادمین
+      allow update: if signedIn() && (
+        (request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['fullName', 'phone', 'fcmToken', 'updatedAt', 'version', 'syncState', 'lastLoginAt']))
+        || isSuperAdmin()
+      );
+      allow create, delete: if false; // فقط Cloud Function
+    }
+
+    // ---------- گزارش‌های HSE ----------
+    match /hse_reports/{reportId} {
+      allow read: if signedIn() && (canEditHse() || isFireManager() || isDefenseManager() || isDocControl() || role() == 'INSPECTOR');
+      allow create: if signedIn() && canEditHse()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.updatedAt is number;
+      allow update: if signedIn() && canEditHse()
+        && ownershipKept()
+        && request.resource.data.updatedAt is number;
+      allow delete: if signedIn() && (isSuperAdmin() || isHseManager());
+    }
+
+    // ---------- بهداری (محرمانه) ----------
+    match /medical_records/{recordId} {
+      allow read, write: if signedIn() && (isSuperAdmin() || isMedicalManager());
+    }
+
+    // ---------- آتش‌نشانی ----------
+    match /fire_equipment/{equipmentId} {
+      allow read: if signedIn() && (isSuperAdmin() || isFireManager() || isHseManager() || role() == 'INSPECTOR' || role() == 'DOC_CONTROL');
+      allow create, update: if signedIn() && (isSuperAdmin() || isFireManager());
+      allow delete: if signedIn() && (isSuperAdmin() || isFireManager());
+    }
+
+    match /fire_inspections/{inspectionId} {
+      allow read: if signedIn() && (isSuperAdmin() || isFireManager() || isHseManager() || role() == 'INSPECTOR' || role() == 'DOC_CONTROL');
+      allow create, update: if signedIn() && (isSuperAdmin() || isFireManager());
+      allow delete: if signedIn() && (isSuperAdmin() || isFireManager());
+    }
+
+    // ---------- پدافند غیرعامل ----------
+    match /defense_records/{recordId} {
+      allow read: if signedIn() && (isSuperAdmin() || isDefenseManager() || isHseManager() || role() == 'INSPECTOR');
+      allow create, update: if signedIn() && (isSuperAdmin() || isDefenseManager());
+      allow delete: if signedIn() && (isSuperAdmin() || isDefenseManager());
+    }
+
+    // ---------- چک‌لیست‌ها ----------
+    match /checklist_templates/{templateId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && (isSuperAdmin() || isHseManager() || isDocControl());
+      allow delete: if signedIn() && (isSuperAdmin() || isHseManager() || isDocControl());
+    }
+
+    match /checklist_entries/{entryId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.completedById == request.auth.uid;
+      // تأیید/رد فقط مدیران؛ ویرایش پاسخ‌ها توسط تکمیل‌کننده در وضعیت PENDING
+      allow update: if signedIn() && (
+        (isSuperAdmin() || isHseManager() || isFireManager() || isMedicalManager() || isDefenseManager())
+        || (resource.data.completedById == request.auth.uid && resource.data.approvalStatus == 'PENDING')
+      );
+      allow delete: if signedIn() && (isSuperAdmin() || isHseManager());
+    }
+
+    // ---------- اسناد و دستورالعمل‌ها ----------
+    match /documents/{docId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && (isSuperAdmin() || isDocControl() || isHseManager());
+      allow delete: if signedIn() && (isSuperAdmin() || isDocControl());
+    }
+
+    match /instructions/{instructionId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && (isSuperAdmin() || isHseManager() || isDocControl());
+      allow delete: if signedIn() && (isSuperAdmin() || isHseManager() || isDocControl());
+    }
+
+    // ثبت مطالعه: هر کاربر فقط برای خودش
+    match /instruction_reads/{readId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ---------- تاریخچه فعالیت ----------
+    match /activity_logs/{logId} {
+      allow read: if signedIn() && (isSuperAdmin() || isHseManager() || isDocControl());
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false; // لاگ‌ها تغییرناپذیرند
+    }
+
+    // ---------- پیش‌فرض: همه چیز ممنوع ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

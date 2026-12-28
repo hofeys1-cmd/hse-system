@@ -1,0 +1,311 @@
+package ir.hse.system.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import ir.hse.system.core.data.model.Role
+import ir.hse.system.core.designsystem.*
+import ir.hse.system.core.util.JalaliDate
+import ir.hse.system.ui.common.SectionScaffold
+import ir.hse.system.ui.common.appContainer
+import ir.hse.system.ui.hse.InfoRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** تنظیمات: پروفایل، تغییر رمز، ورود بیومتریک، پشتیبان‌گیری/بازیابی، وضعیت ابر */
+@Composable
+fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
+    val container = appContainer()
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val sessionUserId by produceState(initialValue = "") { value = container.session.currentUserId() ?: "" }
+    val user by container.db.userDao().observeById(sessionUserId).collectAsState(null)
+    val biometricEnabled by container.session.biometricEnabled.collectAsState(false)
+    val lastBackup by container.session.lastBackupAt.collectAsState(0L)
+    val sync by container.syncEngine.state.collectAsState()
+    val db = container.db
+
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var passwordMessage by remember { mutableStateOf("") }
+    var profileMessage by remember { mutableStateOf("") }
+    var backupMessage by remember { mutableStateOf("") }
+    var backups by remember { mutableStateOf<List<File>>(emptyList()) }
+
+    LaunchedEffect(lastBackup) { backups = container.backup.listBackups() }
+
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val temp = File(context.cacheDir, "restore_${System.currentTimeMillis()}.zip")
+                context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                val r = if (temp.exists()) container.backup.restoreFromBackup(temp.absolutePath) else false to "فایل خوانده نشد"
+                temp.delete()
+                r
+            }
+            backupMessage = result.second
+        }
+    }
+
+    fun exportLatestBackup() {
+        val latest = backups.firstOrNull() ?: return
+        val shareUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", latest)
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(android.content.Intent.EXTRA_STREAM, shareUri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, "ارسال فایل پشتیبان"))
+    }
+
+    SectionScaffold(title = "تنظیمات", onBack = null) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // ---------- پروفایل ----------
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("پروفایل کاربری", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
+                    Text(
+                        user?.fullName ?: "—",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "${user?.username ?: ""} • ${user?.let { Role.from(it.role).fa } ?: ""}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (user != null && user!!.lastLoginAt > 0) {
+                        InfoRow("آخرین ورود", JalaliDate.dateTime(user!!.lastLoginAt))
+                    }
+                    user?.phone?.takeIf { it.isNotBlank() }?.let { InfoRow("موبایل", it) }
+                }
+            }
+
+            // ---------- تغییر رمز ----------
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("تغییر رمز عبور", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
+                    HseTextField(
+                        value = currentPassword, onValueChange = { currentPassword = it },
+                        label = "رمز فعلی", leading = Icons.Rounded.Lock,
+                        trailing = {
+                            IconButton(onClick = { currentPassword = "" }) { if (currentPassword.isNotEmpty()) Icon(Icons.Rounded.Close, null) }
+                        }
+                    )
+                    HseTextField(
+                        value = newPassword, onValueChange = { newPassword = it },
+                        label = "رمز جدید (حداقل ۶ کاراکتر)", leading = Icons.Rounded.Lock
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val (ok, msg) = container.auth.changePassword(
+                                        sessionUserId, currentPassword, newPassword
+                                    )
+                                    passwordMessage = msg
+                                    if (ok) { currentPassword = ""; newPassword = "" }
+                                }
+                            },
+                            enabled = currentPassword.length >= 4 && newPassword.length >= 6
+                        ) { Text("تغییر رمز") }
+                        Text(
+                            passwordMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (passwordMessage.contains("موفق")) HseColors.SafetyGreen else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            // ---------- ورود بیومتریک ----------
+            val activity = context as? FragmentActivity
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Fingerprint, null, tint = HseColors.OrgBlue)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("ورود با اثر انگشت", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "ورود سریع به سامانه با داده بیومتریک این دستگاه",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = biometricEnabled,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) {
+                                scope.launch { container.session.setBiometric(false, "") }
+                                return@Switch
+                            }
+                            if (activity == null) return@Switch
+                            val can = BiometricManager.from(context).canAuthenticate(
+                                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                            )
+                            if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+                                profileMessage = "دستگاه شما از قفل بیومتریک یا رمز دستگاه پشتیبانی نمی‌کند"
+                                return@Switch
+                            }
+                            val prompt = BiometricPrompt(
+                                activity, ContextCompat.getMainExecutor(activity),
+                                object : BiometricPrompt.AuthenticationCallback() {
+                                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                        scope.launch { container.session.setBiometric(true, sessionUserId) }
+                                    }
+                                }
+                            )
+                            prompt.authenticate(
+                                BiometricPrompt.PromptInfo.Builder()
+                                    .setTitle("فعال‌سازی ورود با اثر انگشت")
+                                    .setSubtitle("برای تأیید، هویت خود را احراز کنید")
+                                    .setAllowedAuthenticators(
+                                        BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                                    )
+                                    .build()
+                            )
+                        }
+                    )
+                }
+            }
+
+            // ---------- وضعیت ابر و همگام‌سازی ----------
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.clickableRow { onNavigate(ir.hse.system.ui.navigation.HseDestination.SYNC) }
+            ) {
+                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (sync.cloudMode) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                        null,
+                        tint = if (sync.cloudMode) HseColors.SafetyGreen else HseColors.WarningOrange
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (sync.cloudMode) "حالت ابری فعال است" else "حالت محلی",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            if (sync.cloudMode)
+                                "در صف ارسال: ${JalaliDate.toFa(sync.pendingOps)} • خطا: ${JalaliDate.toFa(sync.failedOps)}"
+                            else "برای همگام‌سازی بین گوشی‌ها، اپ را در حالت ابری بیلد کنید",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            // ---------- پشتیبان‌گیری ----------
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("پشتیبان‌گیری و بازیابی", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
+                    Text(
+                        if (lastBackup > 0) "آخرین پشتیبان‌گیری: ${JalaliDate.dateTime(lastBackup)}"
+                        else "هنوز پشتیبان‌گیری نشده است (به‌صورت خودکار روزانه انجام می‌شود)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val path = withContext(Dispatchers.IO) { container.backup.createLocalBackup() }
+                                    container.session.setLastBackup(System.currentTimeMillis())
+                                    backupMessage = "پشتیبان ساخته شد: ${File(path).name}"
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Backup, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("پشتیبان‌گیری")
+                        }
+                        OutlinedButton(
+                            onClick = { restorePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Restore, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("بازیابی")
+                        }
+                    }
+                    if (backups.isNotEmpty()) {
+                        OutlinedButton(onClick = { exportLatestBackup() }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ارسال آخرین پشتیبان (${backups.first().name})")
+                        }
+                    }
+                    if (backupMessage.isNotBlank()) {
+                        Text(backupMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.OrgBlue)
+                    }
+                    Text(
+                        "بازیابی رکوردهای موجود در فایل پشتیبان را با داده‌های فعلی ادغام می‌کند (نسخه جدیدتر حفظ می‌شود).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (profileMessage.isNotBlank()) {
+                Text(profileMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.WarningOrange)
+            }
+
+            // ---------- خروج ----------
+            Button(
+                onClick = {
+                    scope.launch {
+                        container.auth.logout()
+                        onLogout()
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HseColors.DangerRed.copy(alpha = 0.12f),
+                    contentColor = HseColors.DangerRed
+                ),
+                modifier = Modifier.fillMaxWidth().height(50.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("خروج از حساب کاربری")
+            }
+            Text(
+                "سامانه جامع مدیریت HSE • نسخه ۱.۰.۰",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+        }
+    }
+}
+
+/** کارت قابل کلیک بدون استفاده از overload آزمایشی Card */
+private fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)

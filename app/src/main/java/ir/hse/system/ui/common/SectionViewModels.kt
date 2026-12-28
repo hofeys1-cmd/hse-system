@@ -1,0 +1,272 @@
+package ir.hse.system.ui.common
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import ir.hse.system.core.data.db.*
+import ir.hse.system.core.data.model.*
+import ir.hse.system.core.data.repository.AttachmentStore
+import ir.hse.system.di.AppContainer
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+/** حالت فرم مشترک لیست + فرم ثبت */
+data class ListUiState<T>(
+    val items: List<T> = emptyList(),
+    val query: String = "",
+    val loading: Boolean = false
+)
+
+/** ViewModel پایه بخش‌های داده‌ای */
+abstract class SectionViewModel(protected val c: AppContainer) : ViewModel() {
+    abstract val canEdit: Boolean
+
+    val context: android.content.Context get() = c.context
+
+    private val _user = MutableStateFlow<UserEntity?>(null)
+    val user: StateFlow<UserEntity?> = _user
+
+    init {
+        viewModelScope.launch {
+            _user.value = c.session.currentUserId()?.let { c.db.userDao().byId(it) }
+        }
+    }
+
+    protected fun requireUser(): UserEntity = _user.value ?: throw IllegalStateException("کاربر وارد نشده")
+}
+
+// ================= HSE =================
+
+class HseViewModel(c: AppContainer) : SectionViewModel(c) {
+    private val repo = c.hseRepo
+
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_HSE) } == true
+
+    val reports = repo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val users = c.userRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun add(type: HseReportType, title: String, description: String, location: String,
+            severity: Severity, assignee: UserEntity?, dueDate: Long, imageUri: Uri?) {
+        viewModelScope.launch {
+            val imagePath = imageUri?.let { AttachmentStore.saveFromUri(c.context, it) } ?: ""
+            repo.add(requireUser(), type, title, description, location, severity, assignee, dueDate, imagePath)
+        }
+    }
+
+    fun updateStatus(report: HseReportEntity, status: HseStatus, actionTaken: String) {
+        viewModelScope.launch { repo.updateStatus(requireUser(), report, status, actionTaken) }
+    }
+
+    fun delete(report: HseReportEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("hse_reports", report.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
+// ================= بهداری =================
+
+class MedicalViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_MEDICAL) } == true
+
+    val records = c.medicalRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun add(type: MedicalType, personName: String, description: String, treatment: String, itemsUsed: String, followUpDate: Long) {
+        viewModelScope.launch {
+            c.medicalRepo.add(requireUser(), type, personName, description, treatment, itemsUsed, followUpDate)
+        }
+    }
+
+    fun delete(record: MedicalRecordEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("medical_records", record.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
+// ================= آتش‌نشانی =================
+
+class FireViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_FIRE) } == true
+
+    val equipment = c.fireRepo.observeEquipment()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val inspections = c.fireRepo.observeRecentInspections()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun inspectionsOf(equipmentId: String): Flow<List<FireInspectionEntity>> =
+        c.fireRepo.observeInspections(equipmentId)
+
+    suspend fun dueForService(): List<FireEquipmentEntity> = c.fireRepo.dueForService(30)
+
+    fun add(name: String, type: FireEquipmentType, location: String, status: FireStatus,
+            lastService: Long, nextService: Long, notes: String) {
+        viewModelScope.launch {
+            c.fireRepo.add(requireUser(), name, type, location, status, lastService, nextService, notes)
+        }
+    }
+
+    fun addInspection(eq: FireEquipmentEntity, result: Boolean, deficiencies: String, newStatus: FireStatus, nextServiceDate: Long) {
+        viewModelScope.launch {
+            c.fireRepo.addInspection(requireUser(), eq, result, deficiencies, newStatus, nextServiceDate)
+        }
+    }
+
+    fun delete(eq: FireEquipmentEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("fire_equipment", eq.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
+// ================= پدافند غیرعامل =================
+
+class DefenseViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_DEFENSE) } == true
+
+    val records = c.defenseRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun add(type: DefenseType, title: String, description: String, status: HseStatus, dueDate: Long) {
+        viewModelScope.launch { c.defenseRepo.add(requireUser(), type, title, description, status, dueDate) }
+    }
+
+    fun updateStatus(record: DefenseRecordEntity, status: HseStatus) {
+        viewModelScope.launch { c.defenseRepo.updateStatus(requireUser(), record, status) }
+    }
+
+    fun delete(record: DefenseRecordEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("defense_records", record.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
+// ================= چک‌لیست‌ها =================
+
+class ChecklistViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_CHECKLISTS) } == true
+
+    val canFill: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.FILL_CHECKLISTS) } == true
+
+    val templates = c.checklistRepo.observeTemplates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val entries = c.checklistRepo.observeEntries()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun addTemplate(title: String, category: String, items: List<String>) {
+        viewModelScope.launch { c.checklistRepo.addTemplate(requireUser(), title, category, items) }
+    }
+
+    fun deleteTemplate(t: ChecklistTemplateEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("checklist_templates", t.id, requireUser().id, requireUser().fullName) }
+    }
+
+    fun submit(template: ChecklistTemplateEntity, answers: List<ChecklistAnswer>, note: String, imageUris: List<Uri>) {
+        viewModelScope.launch {
+            val paths = imageUris.mapNotNull { uri ->
+                try { AttachmentStore.saveFromUri(c.context, uri) } catch (e: Exception) { null }
+            }
+            c.checklistRepo.submitEntry(requireUser(), template, answers, note, paths)
+        }
+    }
+
+    fun setApproval(entry: ChecklistEntryEntity, approved: ApprovalStatus) {
+        viewModelScope.launch { c.checklistRepo.setApproval(requireUser(), entry, approved) }
+    }
+}
+
+// ================= اسناد =================
+
+class DocumentsViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_DOCS) } == true
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query
+
+    val documents = c.docRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun search(q: String) { _query.value = q }
+
+    fun add(docNumber: String, title: String, category: String, version: String,
+            issueDate: Long, reviewDate: Long, status: DocStatus, notes: String) {
+        viewModelScope.launch {
+            c.docRepo.add(requireUser(), docNumber, title, category, version, issueDate, reviewDate, status, "", notes)
+        }
+    }
+
+    fun delete(doc: DocumentEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("documents", doc.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
+// ================= دستورالعمل‌ها =================
+
+class InstructionsViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_INSTRUCTIONS) } == true
+
+    val instructions = c.instructionRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun add(code: String, title: String, category: String, version: String, validUntil: Long, summary: String, body: String, publish: Boolean) {
+        viewModelScope.launch {
+            c.instructionRepo.add(requireUser(), code, title, category, version, validUntil, summary, body, "", publish)
+        }
+    }
+
+    fun delete(instruction: InstructionEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("instructions", instruction.id, requireUser().id, requireUser().fullName) }
+    }
+
+    fun markRead(instruction: InstructionEntity) {
+        viewModelScope.launch { c.instructionRepo.markRead(requireUser(), instruction) }
+    }
+}
+
+// ================= کاربران =================
+
+class UsersViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_USERS) } == true
+
+    val users = c.userRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val logs = c.db.logDao().observeRecent(100)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val syncOps = c.db.syncOpDao().observeFinished()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pendingSync = c.db.syncOpDao().observePendingCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun create(username: String, fullName: String, phone: String, role: Role, password: String, mustChange: Boolean, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val (ok, msg) = c.auth.createUser(requireUser(), username, fullName, phone, role, password, mustChange)
+            onResult(ok, msg)
+        }
+    }
+
+    fun setRole(user: UserEntity, role: Role, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onResult(c.auth.setRole(requireUser(), user, role)) }
+    }
+
+    fun setEnabled(user: UserEntity, enabled: Boolean, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch { onResult(c.auth.setUserEnabled(requireUser(), user, enabled)) }
+    }
+
+    fun resetPassword(user: UserEntity, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val (temp, error) = c.auth.resetPassword(requireUser(), user)
+            onResult(if (temp.isNotBlank()) temp else error)
+        }
+    }
+}

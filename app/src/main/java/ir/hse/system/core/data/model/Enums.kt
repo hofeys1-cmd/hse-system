@@ -1,0 +1,131 @@
+package ir.hse.system.core.data.model
+
+/** نقش‌های کاربری سامانه */
+enum class Role(val fa: String) {
+    SUPER_ADMIN("مدیر کل سیستم"),
+    HSE_MANAGER("مدیر HSE"),
+    FIRE_MANAGER("مدیر آتش‌نشانی"),
+    MEDICAL_MANAGER("مدیر بهداری"),
+    DEFENSE_MANAGER("مدیر پدافند غیرعامل"),
+    DOC_CONTROL("مسئول کنترل اسناد"),
+    USER("کاربر عادی"),
+    INSPECTOR("ناظر و بازرس");
+
+    companion object {
+        fun from(name: String?): Role = entries.firstOrNull { it.name == name } ?: USER
+    }
+}
+
+/** مجوزهای سامانه - کنترل دسترسی در کل اپلیکیشن و در قوانین امنیتی Firestore */
+enum class Permission {
+    VIEW_DASHBOARD, VIEW_HSE, EDIT_HSE, VIEW_MEDICAL, EDIT_MEDICAL,
+    VIEW_FIRE, EDIT_FIRE, VIEW_DEFENSE, EDIT_DEFENSE,
+    VIEW_DOCS, MANAGE_CHECKLISTS, FILL_CHECKLISTS,
+    MANAGE_DOCS, MANAGE_INSTRUCTIONS, VIEW_REPORTS, EXPORT_REPORTS,
+    MANAGE_USERS, VIEW_LOGS, MANAGE_SYNC
+}
+
+/** ماتریس نقش → مجوزها */
+object RolePermissions {
+    private val base = setOf(Permission.VIEW_DASHBOARD, Permission.VIEW_DOCS, Permission.FILL_CHECKLISTS)
+    private val reporter = setOf(Permission.VIEW_HSE, Permission.EDIT_HSE)
+    private val reports = setOf(Permission.VIEW_REPORTS, Permission.EXPORT_REPORTS)
+
+    private val map: Map<Role, Set<Permission>> = mapOf(
+        Role.SUPER_ADMIN to Permission.entries.toSet(),
+        Role.HSE_MANAGER to base + reporter + reports + setOf(
+            Permission.VIEW_FIRE, Permission.VIEW_DEFENSE, Permission.MANAGE_CHECKLISTS,
+            Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_LOGS, Permission.MANAGE_SYNC
+        ),
+        Role.FIRE_MANAGER to base + reporter + reports + setOf(
+            Permission.VIEW_FIRE, Permission.EDIT_FIRE, Permission.MANAGE_SYNC
+        ),
+        Role.MEDICAL_MANAGER to base + reports + setOf(
+            Permission.VIEW_MEDICAL, Permission.EDIT_MEDICAL, Permission.MANAGE_SYNC
+        ),
+        Role.DEFENSE_MANAGER to base + reports + setOf(
+            Permission.VIEW_DEFENSE, Permission.EDIT_DEFENSE, Permission.MANAGE_SYNC
+        ),
+        Role.DOC_CONTROL to base + setOf(
+            Permission.MANAGE_DOCS, Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_REPORTS,
+            Permission.EXPORT_REPORTS, Permission.VIEW_LOGS
+        ),
+        Role.USER to base + reporter,
+        Role.INSPECTOR to base + setOf(
+            Permission.VIEW_HSE, Permission.VIEW_FIRE, Permission.VIEW_DEFENSE,
+            Permission.VIEW_REPORTS, Permission.EXPORT_REPORTS
+        )
+    )
+
+    fun of(role: Role): Set<Permission> = map[role] ?: emptySet()
+
+    /** نقش‌هایی که یک مجوز را دارند (برای اعلان‌های هدفمند) */
+    fun rolesWith(permission: Permission): List<Role> =
+        Role.entries.filter { map[it]?.contains(permission) == true }
+}
+
+/** وضعیت همگام‌سازی هر رکورد */
+enum class SyncState { SYNCED, PENDING, FAILED, CONFLICT }
+
+/** انواع گزارش HSE */
+enum class HseReportType(val fa: String) {
+    UNSAFE_CONDITION("شرایط ناایمن"),
+    UNSAFE_BEHAVIOR("رفتار ناایمن"),
+    INCIDENT("حادثه"),
+    NEAR_MISS("شبه‌حادثه"),
+    CORRECTIVE_ACTION("اقدام اصلاحی/پیشگیرانه");
+
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: UNSAFE_CONDITION }
+}
+
+enum class Severity(val fa: String, val rank: Int) {
+    LOW("کم", 1), MEDIUM("متوسط", 2), HIGH("زیاد", 3), CRITICAL("بحرانی", 4);
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: MEDIUM }
+}
+
+enum class HseStatus(val fa: String) {
+    OPEN("باز"), IN_PROGRESS("در حال پیگیری"), CLOSED("بسته شده");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: OPEN }
+}
+
+enum class FireEquipmentType(val fa: String) {
+    EXTINGUISHER("کپسول آتش‌نشانی"), HOSE_BOX("جعبه آتش‌نشانی"),
+    SPRINKLER("اسپرینکلر"), ALARM("سیستم اعلام حریق"), HYDRANT("هیدرانت"),
+    DETECTOR("دتکتور دود و حرارت"), EMERGENCY_LIGHT("چراغ اضطراری");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: EXTINGUISHER }
+}
+
+enum class FireStatus(val fa: String) {
+    OK("سالم"), NEEDS_SERVICE("نیاز به سرویس"), FAULTY("معیوب");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: OK }
+}
+
+enum class MedicalType(val fa: String) {
+    VISIT("مراجعه"), MEDICAL_INCIDENT("حادثه پزشکی"), ACTION("اقدام انجام‌شده");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: VISIT }
+}
+
+enum class DefenseType(val fa: String) {
+    INSPECTION("گزارش بازدید"), VULNERABILITY("آسیب‌پذیری"),
+    PROTECTION_ACTION("اقدام حفاظتی"), READINESS("وضعیت آمادگی");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: INSPECTION }
+}
+
+enum class DocStatus(val fa: String) {
+    DRAFT("پیش‌نویس"), APPROVED("تأیید شده"), OBSOLETE("منسوخ");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: DRAFT }
+}
+
+enum class ApprovalStatus(val fa: String) {
+    PENDING("در انتظار تأیید"), APPROVED("تأیید شده"), REJECTED("رد شده");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: PENDING }
+}
+
+enum class SyncOpType { UPSERT, DELETE }
+
+/** دسته‌بندی‌های پیش‌فرض برای فیلترها */
+object Categories {
+    val document = listOf("HSE", "بهداری", "آتش‌نشانی", "پدافند غیرعامل", "مدیریتی", "فنی و مهندسی")
+    val instruction = listOf("ایمنی", "بهداشت", "محیط زیست", "آتش‌نشانی", "پدافند غیرعامل", "اداری")
+    val checklist = listOf("ایمنی", "بهداری", "آتش‌نشانی", "پدافند غیرعامل", "محیط زیست")
+}

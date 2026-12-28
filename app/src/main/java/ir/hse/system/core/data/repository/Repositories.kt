@@ -1,0 +1,350 @@
+package ir.hse.system.core.data.repository
+
+import android.content.Context
+import android.net.Uri
+import ir.hse.system.core.data.db.*
+import ir.hse.system.core.data.model.*
+import ir.hse.system.core.sync.Cloud
+import ir.hse.system.core.sync.Collections
+import ir.hse.system.core.sync.SyncEngine
+import java.io.File
+import java.util.UUID
+
+/** وضعیت همگام‌سازی مناسب برای رکورد جدید/ویرایش‌شده */
+internal fun newSyncState(): String =
+    if (Cloud.configured) SyncState.PENDING.name else SyncState.SYNCED.name
+
+/** ذخیره تصاویر پیوست به‌صورت محلی (آپلود ابری در زمان همگام‌سازی توسط FileSync انجام می‌شود) */
+object AttachmentStore {
+    fun saveFromUri(context: Context, uri: Uri): String {
+        val dir = File(context.filesDir, "attachments").apply { mkdirs() }
+        val file = File(dir, "${UUID.randomUUID()}.jpg")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        }
+        return file.absolutePath
+    }
+}
+
+/** ابزار مشترک اعلان‌های محلی */
+class NotificationFacade(private val db: HseDatabase, private val shower: (title: String, body: String) -> Unit) {
+    suspend fun notify(title: String, body: String, relatedId: String, type: String) {
+        db.notificationDao().upsert(
+            NotificationEntity(
+                id = UUID.randomUUID().toString(), title = title, body = body,
+                type = type, relatedId = relatedId, createdAt = System.currentTimeMillis()
+            )
+        )
+        shower(title, body)
+    }
+}
+
+/** ورودی لاگ فعالیت */
+fun logEntry(user: UserEntity, action: String, detail: String) = ActivityLogEntity(
+    id = UUID.randomUUID().toString(),
+    userId = user.id, userName = user.fullName, action = action, detail = detail,
+    timestamp = System.currentTimeMillis(), synced = !Cloud.configured
+)
+
+// ---------------- HSE ----------------
+
+class HseRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.hseDao().observeAll()
+    fun observeUrgent() = db.hseDao().observeUrgentCount()
+    fun observeOpen() = db.hseDao().observeOpenCount()
+    fun observeIncidents() = db.hseDao().observeIncidentCount()
+
+    suspend fun add(
+        user: UserEntity, type: HseReportType, title: String, description: String,
+        location: String, severity: Severity, assignee: UserEntity?, dueDate: Long, imagePath: String
+    ) {
+        val now = System.currentTimeMillis()
+        val report = HseReportEntity(
+            id = UUID.randomUUID().toString(), type = type.name, title = title,
+            description = description, location = location, severity = severity.name,
+            status = HseStatus.OPEN.name, assigneeId = assignee?.id ?: "", assigneeName = assignee?.fullName ?: "",
+            dueDate = dueDate, imagePath = imagePath,
+            createdAt = now, updatedAt = now, createdBy = user.fullName,
+            syncState = newSyncState()
+        )
+        db.hseDao().upsert(report)
+        sync.collection(Collections.HSE_REPORTS)?.let {
+            sync.enqueueUpsert(it, report, 0)
+        }
+        db.logDao().insert(logEntry(user, "ثبت گزارش HSE", "${type.fa}: $title"))
+    }
+
+    suspend fun updateStatus(user: UserEntity, report: HseReportEntity, status: HseStatus, actionTaken: String) {
+        val updated = report.copy(
+            status = status.name, actionTaken = actionTaken,
+            updatedAt = System.currentTimeMillis(), version = report.version + 1, syncState = newSyncState()
+        )
+        db.hseDao().upsert(updated)
+        sync.collection(Collections.HSE_REPORTS)?.let { sync.enqueueUpsert(it, updated, report.updatedAt) }
+        db.logDao().insert(logEntry(user, "تغییر وضعیت گزارش", "${report.title} → ${status.fa}"))
+    }
+
+    suspend fun delete(user: UserEntity, report: HseReportEntity) {
+        sync.moveToRecycleBin(Collections.HSE_REPORTS, report.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف گزارش HSE", report.title))
+    }
+}
+
+// ---------------- بهداری ----------------
+
+class MedicalRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.medicalDao().observeAll()
+
+    suspend fun add(
+        user: UserEntity, type: MedicalType, personName: String,
+        description: String, treatment: String, itemsUsed: String, followUpDate: Long
+    ) {
+        val now = System.currentTimeMillis()
+        val record = MedicalRecordEntity(
+            id = UUID.randomUUID().toString(), type = type.name, personName = personName,
+            description = description, treatment = treatment, itemsUsed = itemsUsed, followUpDate = followUpDate,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.medicalDao().upsert(record)
+        sync.collection(Collections.MEDICAL_RECORDS)?.let { sync.enqueueUpsert(it, record, 0) }
+        db.logDao().insert(logEntry(user, "ثبت رکورد بهداری", "${type.fa}: $personName"))
+    }
+
+    suspend fun delete(user: UserEntity, record: MedicalRecordEntity) {
+        sync.moveToRecycleBin(Collections.MEDICAL_RECORDS, record.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف رکورد بهداری", record.personName))
+    }
+}
+
+// ---------------- آتش‌نشانی ----------------
+
+class FireRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeEquipment() = db.fireDao().observeEquipment()
+    fun observeInspections(equipmentId: String) = db.fireDao().observeInspections(equipmentId)
+    fun observeRecentInspections() = db.fireDao().observeRecentInspections()
+    fun observeEquipmentCount() = db.fireDao().observeEquipmentCount()
+    fun observeFaultyCount() = db.fireDao().observeFaultyCount()
+
+    suspend fun dueForService(days: Int = 30): List<FireEquipmentEntity> =
+        db.fireDao().dueForService(System.currentTimeMillis() + days * 86_400_000L)
+
+    suspend fun add(
+        user: UserEntity, name: String, type: FireEquipmentType, location: String,
+        status: FireStatus, lastService: Long, nextService: Long, notes: String
+    ) {
+        val now = System.currentTimeMillis()
+        val eq = FireEquipmentEntity(
+            id = UUID.randomUUID().toString(), name = name, type = type.name, location = location,
+            status = status.name, lastServiceDate = lastService, nextServiceDate = nextService, notes = notes,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.fireDao().upsertEquipment(eq)
+        sync.collection(Collections.FIRE_EQUIPMENT)?.let { sync.enqueueUpsert(it, eq, 0) }
+        db.logDao().insert(logEntry(user, "ثبت تجهیز آتش‌نشانی", "${type.fa}: $name"))
+    }
+
+    suspend fun delete(user: UserEntity, eq: FireEquipmentEntity) {
+        sync.moveToRecycleBin(Collections.FIRE_EQUIPMENT, eq.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف تجهیز آتش‌نشانی", eq.name))
+    }
+
+    /** ثبت بازدید تجهیز و به‌روزرسانی وضعیت آن */
+    suspend fun addInspection(
+        user: UserEntity, equipment: FireEquipmentEntity,
+        result: Boolean, deficiencies: String, newStatus: FireStatus, nextServiceDate: Long
+    ) {
+        val now = System.currentTimeMillis()
+        val inspection = FireInspectionEntity(
+            id = UUID.randomUUID().toString(), equipmentId = equipment.id, equipmentName = equipment.name,
+            date = now, result = if (result) "PASS" else "FAIL", deficiencies = deficiencies,
+            inspectorName = user.fullName, newStatus = newStatus.name,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.fireDao().upsertInspection(inspection)
+        sync.collection(Collections.FIRE_INSPECTIONS)?.let { sync.enqueueUpsert(it, inspection, 0) }
+
+        val updated = equipment.copy(
+            status = newStatus.name, lastServiceDate = now, nextServiceDate = nextServiceDate,
+            updatedAt = now, version = equipment.version + 1, syncState = newSyncState()
+        )
+        db.fireDao().upsertEquipment(updated)
+        sync.collection(Collections.FIRE_EQUIPMENT)?.let { sync.enqueueUpsert(it, updated, equipment.updatedAt) }
+        db.logDao().insert(logEntry(user, "بازدید تجهیز آتش‌نشانی", "${equipment.name}: ${if (result) "سالم" else "نقص"}"))
+    }
+}
+
+// ---------------- پدافند غیرعامل ----------------
+
+class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.defenseDao().observeAll()
+
+    suspend fun add(user: UserEntity, type: DefenseType, title: String, description: String, status: HseStatus, dueDate: Long) {
+        val now = System.currentTimeMillis()
+        val record = DefenseRecordEntity(
+            id = UUID.randomUUID().toString(), type = type.name, title = title, description = description,
+            status = status.name, dueDate = dueDate,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.defenseDao().upsert(record)
+        sync.collection(Collections.DEFENSE_RECORDS)?.let { sync.enqueueUpsert(it, record, 0) }
+        db.logDao().insert(logEntry(user, "ثبت رکورد پدافند غیرعامل", "${type.fa}: $title"))
+    }
+
+    suspend fun updateStatus(user: UserEntity, record: DefenseRecordEntity, status: HseStatus) {
+        val updated = record.copy(
+            status = status.name, updatedAt = System.currentTimeMillis(),
+            version = record.version + 1, syncState = newSyncState()
+        )
+        db.defenseDao().upsert(updated)
+        sync.collection(Collections.DEFENSE_RECORDS)?.let { sync.enqueueUpsert(it, updated, record.updatedAt) }
+        db.logDao().insert(logEntry(user, "تغییر وضعیت پدافند", "${record.title} → ${status.fa}"))
+    }
+
+    suspend fun delete(user: UserEntity, record: DefenseRecordEntity) {
+        sync.moveToRecycleBin(Collections.DEFENSE_RECORDS, record.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف رکورد پدافند", record.title))
+    }
+}
+
+// ---------------- چک‌لیست‌ها ----------------
+
+class ChecklistRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
+    fun observeTemplates() = db.checklistDao().observeTemplates()
+    fun observeEntries() = db.checklistDao().observeEntries()
+    fun observeApprovedCount() = db.checklistDao().observeApprovedCount()
+    fun observePendingApprovalCount() = db.checklistDao().observePendingApprovalCount()
+
+    suspend fun addTemplate(user: UserEntity, title: String, category: String, items: List<String>) {
+        val now = System.currentTimeMillis()
+        val template = ChecklistTemplateEntity(
+            id = UUID.randomUUID().toString(), title = title, category = category,
+            itemsJson = ChecklistJson.encodeItems(items),
+            active = true, createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.checklistDao().upsertTemplate(template)
+        sync.collection(Collections.CHECKLIST_TEMPLATES)?.let { sync.enqueueUpsert(it, template, 0) }
+        db.logDao().insert(logEntry(user, "تعریف چک‌لیست", "$title (${items.size} مورد)"))
+    }
+
+    suspend fun deleteTemplate(user: UserEntity, template: ChecklistTemplateEntity) {
+        sync.moveToRecycleBin(Collections.CHECKLIST_TEMPLATES, template.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف چک‌لیست", template.title))
+    }
+
+    suspend fun submitEntry(
+        user: UserEntity, template: ChecklistTemplateEntity,
+        answers: List<ChecklistAnswer>, note: String, imagePaths: List<String>
+    ) {
+        val now = System.currentTimeMillis()
+        val entry = ChecklistEntryEntity(
+            id = UUID.randomUUID().toString(), templateId = template.id, templateTitle = template.title,
+            category = template.category,
+            answersJson = ChecklistJson.encodeAnswers(answers),
+            imagePathsJson = ChecklistJson.encodeStrings(imagePaths),
+            note = note, completedById = user.id, completedByName = user.fullName, submittedAt = now,
+            approvalStatus = ApprovalStatus.PENDING.name,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.checklistDao().upsertEntry(entry)
+        sync.collection(Collections.CHECKLIST_ENTRIES)?.let { sync.enqueueUpsert(it, entry, 0) }
+        notifier.notify("چک‌لیست تکمیل شد", "${template.title} توسط ${user.fullName}", entry.id, "CHECKLIST")
+        db.logDao().insert(logEntry(user, "تکمیل چک‌لیست", template.title))
+    }
+
+    suspend fun setApproval(user: UserEntity, entry: ChecklistEntryEntity, approved: ApprovalStatus) {
+        val updated = entry.copy(
+            approvalStatus = approved.name, approvedByName = user.fullName,
+            updatedAt = System.currentTimeMillis(), version = entry.version + 1, syncState = newSyncState()
+        )
+        db.checklistDao().upsertEntry(updated)
+        sync.collection(Collections.CHECKLIST_ENTRIES)?.let { sync.enqueueUpsert(it, updated, entry.updatedAt) }
+        db.logDao().insert(logEntry(user, "بررسی چک‌لیست", "${entry.templateTitle}: ${approved.fa}"))
+    }
+}
+
+// ---------------- اسناد ----------------
+
+class DocumentRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.docDao().observeAll()
+    fun observeActiveCount() = db.docDao().observeActiveCount()
+    fun observeTotalCount() = db.docDao().observeTotalCount()
+
+    suspend fun add(
+        user: UserEntity, docNumber: String, title: String, category: String,
+        version: String, issueDate: Long, reviewDate: Long, status: DocStatus, filePath: String, notes: String
+    ) {
+        val now = System.currentTimeMillis()
+        val doc = DocumentEntity(
+            id = UUID.randomUUID().toString(), docNumber = docNumber, title = title, category = category,
+            docVersion = version, issueDate = issueDate, reviewDate = reviewDate, status = status.name,
+            filePath = filePath, notes = notes,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.docDao().upsert(doc)
+        sync.collection(Collections.DOCUMENTS)?.let { sync.enqueueUpsert(it, doc, 0) }
+        db.logDao().insert(logEntry(user, "ثبت سند", "$docNumber - $title"))
+    }
+
+    suspend fun delete(user: UserEntity, doc: DocumentEntity) {
+        sync.moveToRecycleBin(Collections.DOCUMENTS, doc.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف سند", doc.docNumber))
+    }
+}
+
+// ---------------- دستورالعمل‌ها ----------------
+
+class InstructionRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
+    fun observeAll() = db.instructionDao().observeAll()
+    fun observeReads(instructionId: String) = db.instructionDao().observeReads(instructionId)
+    fun observeReadCount(instructionId: String) = db.instructionDao().observeReadCount(instructionId)
+
+    suspend fun add(
+        user: UserEntity, code: String, title: String, category: String,
+        version: String, validUntil: Long, summary: String, body: String, filePath: String, publish: Boolean
+    ) {
+        val now = System.currentTimeMillis()
+        val instruction = InstructionEntity(
+            id = UUID.randomUUID().toString(), code = code, title = title, category = category,
+            docVersion = version, validUntil = validUntil, summary = summary, body = body,
+            filePath = filePath, published = publish,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.instructionDao().upsert(instruction)
+        sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, instruction, 0) }
+        if (publish) {
+            notifier.notify("دستورالعمل جدید منتشر شد", "$code - $title", instruction.id, "INSTRUCTION")
+        }
+        db.logDao().insert(logEntry(user, if (publish) "انتشار دستورالعمل" else "ثبت دستورالعمل", "$code - $title"))
+    }
+
+    suspend fun delete(user: UserEntity, instruction: InstructionEntity) {
+        sync.moveToRecycleBin(Collections.INSTRUCTIONS, instruction.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف دستورالعمل", instruction.code))
+    }
+
+    /** ثبت مطالعه دستورالعمل توسط کاربر (هر کاربر یک بار) */
+    suspend fun markRead(user: UserEntity, instruction: InstructionEntity) {
+        if (db.instructionDao().readsByUser(user.id).any { it.instructionId == instruction.id }) return
+        val now = System.currentTimeMillis()
+        val read = InstructionReadEntity(
+            id = UUID.randomUUID().toString(), instructionId = instruction.id,
+            instructionCode = instruction.code, userId = user.id, userName = user.fullName, readAt = now,
+            syncState = newSyncState()
+        )
+        db.instructionDao().upsertRead(read)
+        sync.collection(Collections.INSTRUCTION_READS)?.let { sync.enqueueUpsert(it, read, 0) }
+        db.logDao().insert(logEntry(user, "مطالعه دستورالعمل", instruction.code))
+    }
+}
+
+// ---------------- کاربران ----------------
+
+class UserRepository(private val db: HseDatabase, private val sync: SyncEngine, private val auth: ir.hse.system.core.auth.AuthManager) {
+    fun observeAll() = db.userDao().observeAll()
+    fun observeActiveCount() = db.userDao().observeActiveCount()
+
+    suspend fun updateUserRole(byAdmin: UserEntity, user: UserEntity, role: Role) = auth.setRole(byAdmin, user, role)
+    suspend fun setUserEnabled(byAdmin: UserEntity, user: UserEntity, enabled: Boolean) = auth.setUserEnabled(byAdmin, user, enabled)
+    suspend fun createUser(byAdmin: UserEntity, username: String, fullName: String, phone: String, role: Role, password: String, mustChange: Boolean) =
+        auth.createUser(byAdmin, username, fullName, phone, role, password, mustChange)
+}

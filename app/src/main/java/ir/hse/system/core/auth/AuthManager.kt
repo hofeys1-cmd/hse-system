@@ -1,0 +1,351 @@
+package ir.hse.system.core.auth
+
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import ir.hse.system.core.data.db.ActivityLogEntity
+import ir.hse.system.core.data.db.HseDatabase
+import ir.hse.system.core.data.db.UserEntity
+import ir.hse.system.core.data.model.Role
+import ir.hse.system.core.data.model.SyncState
+import ir.hse.system.core.sync.Cloud
+import ir.hse.system.core.sync.Collections
+import ir.hse.system.core.sync.SyncEngine
+import ir.hse.system.core.sync.mapToJsonObject
+import ir.hse.system.core.sync.syncJson
+import ir.hse.system.core.util.PasswordHasher
+import kotlinx.coroutines.tasks.await
+import java.util.UUID
+
+/** نتیجه ورود */
+sealed class LoginResult {
+    data class Success(val user: UserEntity) : LoginResult()
+    data class Failure(val message: String) : LoginResult()
+}
+
+/**
+ * احراز هویت دوحالته
+ *
+ * Cloud Mode: ورود با Firebase Authentication؛ پروفایل از Firestore خوانده و در Room کش می‌شود.
+ *             برای ورود آفلاین، هش رمز ورود موفق آخر به‌صورت محلی نگهداری می‌شود.
+ * Local Mode: احراز هویت کاملاً محلی با PBKDF2.
+ *
+ * هش رمز هرگز به ابر ارسال نمی‌شود و عملیات مدیریتی کاربران در حالت ابری فقط از طریق Cloud Functions انجام می‌شود.
+ */
+class AuthManager(
+    private val db: HseDatabase,
+    private val session: SessionStore,
+    private val syncEngine: SyncEngine
+) {
+    private val dao get() = db.userDao()
+
+    /** ایجاد حساب مدیر اولیه در نخستین اجرا (فقط حالت محلی) */
+    suspend fun ensureBootstrap() {
+        if (Cloud.configured) return
+        if (dao.count() > 0) return
+        val salt = PasswordHasher.newSalt()
+        val now = System.currentTimeMillis()
+        dao.upsert(
+            UserEntity(
+                id = UUID.randomUUID().toString(),
+                username = "admin",
+                fullName = "مدیر سامانه",
+                email = "admin@hse.local",
+                role = Role.SUPER_ADMIN.name,
+                passwordHash = PasswordHasher.hash(DEFAULT_ADMIN_PASSWORD, salt),
+                passwordSalt = salt,
+                mustChangePassword = true,
+                createdAt = now,
+                updatedAt = now,
+                syncState = SyncState.SYNCED.name
+            )
+        )
+        log(null, "ایجاد حساب مدیر اولیه", "حساب «admin» با نقش مدیر کل سیستم ساخته شد")
+    }
+
+    private enum class CloudSignIn { SUCCESS, WRONG_CREDENTIALS, NETWORK, ERROR }
+
+    suspend fun login(identifier: String, password: String, remember: Boolean): LoginResult {
+        val login = identifier.trim()
+        val now = System.currentTimeMillis()
+
+        if (Cloud.configured && Cloud.auth != null) {
+            val email = resolveEmail(login)
+            when (cloudSignIn(email, password)) {
+                CloudSignIn.SUCCESS -> {
+                    val firebaseUser = Cloud.auth!!.currentUser ?: return LoginResult.Failure("ورود انجام نشد")
+                    val profile = fetchCloudProfile(firebaseUser.uid)
+                    if (profile != null && !profile.enabled) {
+                        Cloud.auth!!.signOut()
+                        return LoginResult.Failure("حساب کاربری شما غیرفعال شده است")
+                    }
+                    val cached = dao.byId(firebaseUser.uid)
+                    // ذخیره هش محلی رمز برای امکان ورود آفلاین در آینده
+                    val salt = cached?.passwordSalt?.takeIf { it.isNotBlank() } ?: PasswordHasher.newSalt()
+                    val localHash = PasswordHasher.hash(password, salt)
+                    val local = (profile ?: cached ?: profileFromToken(firebaseUser.uid))?.copy(
+                        passwordHash = localHash, passwordSalt = salt, lastLoginAt = now
+                    ) ?: run {
+                        Cloud.auth!!.signOut()
+                        return LoginResult.Failure("پروفایل کاربری یافت نشد؛ با مدیر سامانه تماس بگیرید")
+                    }
+                    dao.upsert(local)
+                    // ثبت زمان آخرین ورود در ابر (بدون انتظار)
+                    Cloud.db?.collection(Collections.USERS)?.document(local.id)
+                        ?.update("lastLoginAt", now)
+                    session.startSession(local.id, remember, local.username)
+                    log(local, "ورود به سامانه", "ورود موفق (ابری)")
+                    return LoginResult.Success(local)
+                }
+                CloudSignIn.WRONG_CREDENTIALS ->
+                    return LoginResult.Failure("نام کاربری یا رمز عبور نادرست است")
+                CloudSignIn.NETWORK, CloudSignIn.ERROR -> Unit // ادامه با احراز هویت محلی (ورود آفلاین)
+            }
+        }
+
+        // احراز هویت محلی
+        val user = dao.findByLogin(login)
+            ?: return LoginResult.Failure("نام کاربری یا رمز عبور نادرست است")
+        if (!PasswordHasher.verify(password, user.passwordSalt, user.passwordHash)) {
+            if (Cloud.configured) {
+                return LoginResult.Failure("اتصال به سرور برقرار نشد و این کاربر قبلاً روی این دستگاه وارد نشده است")
+            }
+            log(user, "ورود ناموفق", "رمز عبور نادرست")
+            return LoginResult.Failure("نام کاربری یا رمز عبور نادرست است")
+        }
+        if (!user.enabled) return LoginResult.Failure("حساب کاربری شما غیرفعال شده است")
+        val updated = user.copy(lastLoginAt = now)
+        dao.upsert(updated)
+        session.startSession(user.id, remember, user.username)
+        log(updated, "ورود به سامانه", if (Cloud.configured) "ورود موفق (آفلاین)" else "ورود موفق")
+        return LoginResult.Success(updated)
+    }
+
+    /** ورود با اثر انگشت برای کاربری که قبلاً روی این دستگاه فعال کرده است */
+    suspend fun loginWithBiometric(userId: String): LoginResult {
+        val user = dao.byId(userId) ?: return LoginResult.Failure("کاربر یافت نشد")
+        if (!user.enabled) return LoginResult.Failure("حساب کاربری شما غیرفعال شده است")
+        val now = System.currentTimeMillis()
+        val updated = user.copy(lastLoginAt = now)
+        dao.upsert(updated)
+        session.startSession(user.id, true, user.username)
+        log(updated, "ورود به سامانه", "ورود با اثر انگشت")
+        return LoginResult.Success(updated)
+    }
+
+    /** در حالت ابری نام کاربری به ایمیل حساب Firebase نگاشت می‌شود */
+    private suspend fun resolveEmail(login: String): String {
+        if (login.contains('@')) return login
+        val byPhone = dao.findByLogin(login)
+        return if (byPhone != null && byPhone.phone == login && byPhone.email.isNotBlank()) byPhone.email
+        else "${login.lowercase()}@hse.local"
+    }
+
+    private suspend fun cloudSignIn(email: String, password: String): CloudSignIn = try {
+        Cloud.auth!!.signInWithEmailAndPassword(email, password).await()
+        CloudSignIn.SUCCESS
+    } catch (e: FirebaseAuthInvalidCredentialsException) {
+        CloudSignIn.WRONG_CREDENTIALS
+    } catch (e: FirebaseAuthInvalidUserException) {
+        CloudSignIn.WRONG_CREDENTIALS
+    } catch (e: FirebaseNetworkException) {
+        CloudSignIn.NETWORK
+    } catch (e: Exception) {
+        CloudSignIn.ERROR
+    }
+
+    private suspend fun fetchCloudProfile(uid: String): UserEntity? {
+        return try {
+            val data = Cloud.db?.collection(Collections.USERS)?.document(uid)?.get()?.await()?.data ?: return null
+            syncJson.decodeFromString(
+                UserEntity.serializer(),
+                syncJson.encodeToString(
+                    kotlinx.serialization.json.JsonObject.serializer(), mapToJsonObject(data)
+                )
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun profileFromToken(uid: String): UserEntity? {
+        return try {
+            val firebaseUser = Cloud.auth!!.currentUser ?: return null
+            val token = firebaseUser.getIdToken(false).await()
+            val role = (token.claims["role"] as? String) ?: Role.USER.name
+            val now = System.currentTimeMillis()
+            UserEntity(
+                id = uid,
+                username = firebaseUser.email?.substringBefore('@') ?: uid,
+                fullName = firebaseUser.displayName ?: "کاربر",
+                email = firebaseUser.email ?: "",
+                role = role,
+                createdAt = now, updatedAt = now
+            )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun logout() {
+        val userId = session.currentUserId()
+        val user = userId?.let { dao.byId(it) }
+        log(user, "خروج از سامانه", "")
+        Cloud.auth?.signOut()
+        session.endSession()
+    }
+
+    /** تغییر رمز توسط خود کاربر */
+    suspend fun changePassword(userId: String, currentPassword: String, newPassword: String): Pair<Boolean, String> {
+        val user = dao.byId(userId) ?: return false to "کاربر یافت نشد"
+        if (newPassword.length < 6) return false to "رمز عبور جدید باید حداقل ۶ کاراکتر باشد"
+        if (newPassword == currentPassword) return false to "رمز جدید باید با رمز فعلی متفاوت باشد"
+
+        if (Cloud.configured) {
+            val firebaseUser = Cloud.auth?.currentUser
+                ?: return false to "نشست ابری منقضی شده است؛ دوباره با رمز عبور وارد شوید"
+            try {
+                firebaseUser.reauthenticate(
+                    EmailAuthProvider.getCredential(user.email.ifBlank { "${user.username}@hse.local" }, currentPassword)
+                ).await()
+                firebaseUser.updatePassword(newPassword).await()
+            } catch (e: FirebaseNetworkException) {
+                return false to "برای تغییر رمز در حالت ابری به اینترنت نیاز است"
+            } catch (e: Exception) {
+                return false to "رمز عبور فعلی نادرست است"
+            }
+        } else if (!PasswordHasher.verify(currentPassword, user.passwordSalt, user.passwordHash)) {
+            return false to "رمز عبور فعلی نادرست است"
+        }
+
+        val salt = PasswordHasher.newSalt()
+        dao.updatePassword(userId, PasswordHasher.hash(newPassword, salt), salt, false, System.currentTimeMillis())
+        if (Cloud.configured) {
+            Cloud.db?.collection(Collections.USERS)?.document(userId)?.update("mustChangePassword", false)
+        }
+        log(user, "تغییر رمز عبور", "")
+        return true to "رمز عبور با موفقیت تغییر کرد"
+    }
+
+    /** بازیابی رمز توسط مدیر: رمز موقت ۶ رقمی صادر می‌کند */
+    suspend fun resetPassword(byAdmin: UserEntity, user: UserEntity): Pair<String, String> {
+        val temp = (100000..999999).random().toString()
+        if (Cloud.configured) {
+            val ok = callFunction(
+                "resetUserPassword", mapOf("id" to user.id, "password" to temp)
+            )
+            if (!ok) return "" to "ارتباط با سرور برقرار نشد؛ برای بازیابی رمز به اینترنت نیاز است"
+        }
+        val salt = PasswordHasher.newSalt()
+        dao.updatePassword(user.id, PasswordHasher.hash(temp, salt), salt, true, System.currentTimeMillis())
+        log(byAdmin, "بازیابی رمز عبور", "رمز موقت برای «${user.fullName}» صادر شد")
+        return temp to ""
+    }
+
+    /** ایجاد کاربر توسط مدیر — در حالت ابری فقط از طریق Cloud Function امن */
+    suspend fun createUser(
+        byAdmin: UserEntity,
+        username: String, fullName: String, phone: String,
+        role: Role, password: String, mustChange: Boolean
+    ): Pair<Boolean, String> {
+        val uname = username.trim()
+        when {
+            !USERNAME_REGEX.matches(uname) -> return false to "نام کاربری فقط با حروف لاتین، رقم، نقطه و زیرخط (حداقل ۳ کاراکتر)"
+            fullName.isBlank() -> return false to "نام و نام خانوادگی الزامی است"
+            password.length < 6 -> return false to "رمز عبور باید حداقل ۶ کاراکتر باشد"
+            dao.findByLogin(uname) != null -> return false to "نام کاربری تکراری است"
+            phone.isNotBlank() && dao.findByLogin(phone.trim()) != null -> return false to "این شماره موبایل قبلاً ثبت شده است"
+        }
+        if (role == Role.SUPER_ADMIN && Role.from(byAdmin.role) != Role.SUPER_ADMIN) {
+            return false to "فقط مدیر کل سیستم می‌تواند مدیر کل تعریف کند"
+        }
+
+        val now = System.currentTimeMillis()
+        val user = UserEntity(
+            id = UUID.randomUUID().toString(),
+            username = uname,
+            fullName = fullName.trim(),
+            phone = phone.trim(),
+            email = "$uname@hse.local",
+            role = role.name,
+            mustChangePassword = mustChange,
+            createdAt = now,
+            updatedAt = now,
+            createdBy = byAdmin.id,
+            syncState = SyncState.SYNCED.name
+        )
+
+        if (Cloud.configured) {
+            val ok = callFunction(
+                "createUser",
+                mapOf(
+                    "id" to user.id, "username" to uname, "fullName" to user.fullName,
+                    "phone" to user.phone, "role" to role.name, "password" to password,
+                    "mustChangePassword" to mustChange
+                )
+            )
+            if (!ok) return false to "ایجاد کاربر در سرور انجام نشد؛ به اینترنت نیاز است یا نام کاربری در سرور تکراری است"
+            dao.upsert(user)
+        } else {
+            val salt = PasswordHasher.newSalt()
+            dao.upsert(user.copy(passwordHash = PasswordHasher.hash(password, salt), passwordSalt = salt))
+        }
+        log(byAdmin, "ایجاد کاربر", "کاربر «${user.fullName}» با نقش ${role.fa} ایجاد شد")
+        return true to ""
+    }
+
+    suspend fun setUserEnabled(byAdmin: UserEntity, user: UserEntity, enabled: Boolean): Boolean {
+        if (user.id == byAdmin.id && !enabled) return false
+        if (Cloud.configured && !callFunction("setUserEnabled", mapOf("id" to user.id, "enabled" to enabled))) {
+            return false
+        }
+        dao.setEnabled(user.id, enabled, System.currentTimeMillis())
+        log(byAdmin, if (enabled) "فعال‌سازی کاربر" else "غیرفعال‌سازی کاربر", user.username)
+        return true
+    }
+
+    suspend fun setRole(byAdmin: UserEntity, user: UserEntity, role: Role): Boolean {
+        if (Cloud.configured && !callFunction("setUserRole", mapOf("id" to user.id, "role" to role.name))) {
+            return false
+        }
+        dao.setRole(user.id, role.name, System.currentTimeMillis())
+        log(byAdmin, "تغییر نقش کاربر", "${user.username} → ${role.fa}")
+        return true
+    }
+
+    suspend fun updateProfile(user: UserEntity, fullName: String, phone: String): Boolean {
+        if (fullName.isBlank()) return false
+        dao.updateProfile(user.id, fullName.trim(), phone.trim(), System.currentTimeMillis())
+        return true
+    }
+
+    private suspend fun callFunction(name: String, data: Map<String, Any?>): Boolean {
+        return try {
+            Cloud.functions?.getHttpsCallable(name)?.call(data)?.await()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** ثبت لاگ فعالیت کاربران (محلی؛ ارسال به ابر توسط SyncEngine انجام می‌شود) */
+    suspend fun log(user: UserEntity?, action: String, detail: String) {
+        db.logDao().insert(
+            ActivityLogEntity(
+                id = UUID.randomUUID().toString(),
+                userId = user?.id ?: "system",
+                userName = user?.fullName ?: "سامانه",
+                action = action,
+                detail = detail,
+                timestamp = System.currentTimeMillis(),
+                synced = !Cloud.configured
+            )
+        )
+    }
+
+    companion object {
+        const val DEFAULT_ADMIN_PASSWORD = "admin123"
+        private val USERNAME_REGEX = Regex("^[A-Za-z0-9._]{3,32}$")
+    }
+}

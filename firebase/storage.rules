@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// قوانین امنیتی Firebase Storage برای پیوست‌ها (تصاویر گزارش‌ها و فایل اسناد)
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // هر کاربر فقط در پوشه خودش می‌نویسد (files/{uid}/...)
+    // همه کاربران واردشده می‌توانند بخوانند (نمایش تصاویر سایر دستگاه‌ها)
+    match /files/{userId}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == userId
+        && request.resource.size < 15 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+            || request.resource.contentType.matches('application/pdf'));
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
