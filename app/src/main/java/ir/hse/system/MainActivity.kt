@@ -19,6 +19,7 @@ import ir.hse.system.ui.MainScreen
 import ir.hse.system.ui.auth.BiometricGate
 import ir.hse.system.ui.auth.LoginScreen
 import ir.hse.system.ui.auth.LoginViewModel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 
 /** فعالیت اصلی: مدیریت نشست، ورود بیومتریک و میزبانی رابط کاربری */
@@ -41,9 +42,12 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 var logoutRequested by remember { mutableStateOf(false) }
 
                 LaunchedEffect(Unit) {
-                    sessionUserId = container.session.sessionUserId.first()
-                    biometricEnabled = container.session.biometricEnabled.first()
-                    loaded = true
+                    // رصد پیوسته نشست: پس از ورود موفق یا خروج، صفحه به‌طور خودکار عوض می‌شود
+                    container.session.sessionUserId.collect { uid ->
+                        sessionUserId = uid
+                        biometricEnabled = container.session.biometricEnabled.first()
+                        loaded = true
+                    }
                 }
 
                 LaunchedEffect(logoutRequested) {

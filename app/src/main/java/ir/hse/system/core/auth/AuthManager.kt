@@ -345,7 +345,7 @@ class AuthManager(
     }
 
     companion object {
-        const val DEFAULT_ADMIN_PASSWORD = "admin123"
+        const val DEFAULT_ADMIN_PASSWORD = "Admin@123"
         private val USERNAME_REGEX = Regex("^[A-Za-z0-9._]{3,32}$")
     }
 }
