@@ -23,4 +23,5 @@ fire-docs/
 !requirements.txt
 .kotlin/
 local.properties
+emu-artifacts/
 
