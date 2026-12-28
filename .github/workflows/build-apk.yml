@@ -16,6 +16,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Provide google-services.json (cloud mode)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
+            echo "Firebase config written (cloud mode)"
+          else
+            echo "No GOOGLE_SERVICES_JSON secret; building in local mode"
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

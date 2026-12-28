@@ -41,19 +41,12 @@ Firebase ── Authentication (ورود)
 2. ورود اولیه: نام کاربری `admin` / رمز `Admin@123` (پس از ورود از بخش تنظیمات رمز را عوض کنید).
 3. از «بیشتر ← مدیریت کاربران» کاربران و نقشها را تعریف کنید.
 
-### حسابهای آماده اولیه (bootstrap خودکار در اولین اجرا)
+### حساب‌های آماده اولیه
 
-| نقش | نام کاربری | رمز اولیه |
-|---|---|---|
-| سوپر ادمین | `admin` | `Admin@123` |
-| مدیر HSE | `hse_manager` | `Hse@12345` |
-| مدیر آتش‌نشانی | `fire_manager` | `Fire@12345` |
-| مدیر بهداری | `medical_manager` | `Med@12345` |
-| مدیر پدافند غیرعامل | `defense_manager` | `Def@12345` |
-| کنترل اسناد | `doc_control` | `Doc@12345` |
-| بازرس | `inspector` | `Insp@12345` |
+- **حالت محلی:** در اولین اجرا فقط حساب مدیر `admin` / `Admin@123` ساخته می‌شود؛ سایر کاربران را از «بیشتر ← مدیریت کاربران» بسازید.
+- **حالت ابری:** حساب ادمین در Firebase Auth با ایمیل `admin@hse.local` و رمز `Admin@123` ساخته شده است (در فرم ورود `admin` را وارد کنید).
 
-> 🔴 بلافاصله پس از اولین ورود، از **تنظیمات ← تغییر رمز** رمز همه حسابها را عوض کنید.
+> 🔴 بلافاصله پس از اولین ورود، از **تنظیمات ← تغییر رمز** رمز را عوض کنید.
 
 ### تنظیمات برنامه (بخش «تنظیمات»)
 
@@ -61,25 +54,29 @@ Firebase ── Authentication (ورود)
 - **تغییر رمز:** رمز فعلی + رمز جدید (حداقل ۶ کاراکتر). در حالت ابری رمز از طریق Firebase Auth بهروزرسانی میشود.
 - **پشتیبانگیری/بازیابی:** پشتیبان خودکار روزانه + پشتیبان دستی. فایل zip پشتیبان را میتوانید با دکمه «ارسال» به خارج گوشی منتقل و در هر دستگاه دیگری با دکمه «بازیابی» برگردانید. بازیابی، رکوردهای فایل پشتیبان را با دادههای فعلی ادغام میکند (نسخه جدیدتر حفظ میشود).
 
-## فعالسازی حالت ابری (همگامسازی بین گوشیها)
+## حالت ابری (فعال‌شده روی پروژه Firebase)
 
-1. در [Firebase Console](https://console.firebase.google.com) یک پروژه بسازید (مثلاً `hse-system`).
-2. یک اپلیکیشن **Android** با نام بسته `ir.hse.system` اضافه کنید.
-3. فایل `google-services.json` دانلود و در مسیر `app/google-services.json` قرار دهید.
-4. **Authentication ← Sign-in method ← Email/Password** را فعال کنید.
-5. **Firestore Database** را بسازید و محتوای `firebase/firestore.rules` را در تب Rules جایگذاری کنید.
-6. **Storage** را فعال کنید (برای تصاویر و پیوستها).
-7. Cloud Functions را مستقر کنید (برای مدیریت کاربران در حالت ابری):
+پروژه Firebase با شناسه **`hse-system-ir`** ساخته و پیکربندی شده است:
 
-   ```bash
-   cd firebase/functions
-   npm install
-   npm install -g firebase-tools
-   firebase login
-   firebase deploy --only functions
-   ```
+| بخش | وضعیت |
+|---|---|
+| Authentication (Email/Password) | ✅ فعال |
+| Cloud Firestore — منطقه `asia-south1` | ✅ ساخته‌شده |
+| قوانین امنیتی Firestore (`firebase/firestore.rules`) | ✅ مستقرشده |
+| ایندکس‌های Firestore | ✅ مستقرشده |
+| حساب ادمین اولیه (`admin@hse.local` / `Admin@123`) | ✅ ساخته‌شده با نقش SUPER_ADMIN |
+| Cloud Functions / Storage | ⏳ نیازمند پلن Blaze (پرداخت) |
 
-8. اپ را مجدد بیلد کنید؛ حالت ابری خودکار فعال میشود، حساب ادمین یکبار در ابر ساخته و دادههای محلی برای بار اول به ابر منتقل میشوند.
+- فایل `app/google-services.json` در مخزن گیت نیست (`.gitignore`)؛ در GitHub Actions از Secret به نام `GOOGLE_SERVICES_JSON` (محتوای Base64) استفاده می‌شود.
+- **بیلد ابری:** هر push به `main` یک APK با حالت ابری می‌سازد و روی Release با تگ `latest` می‌گذارد.
+- **ورود در حالت ابری:** با همان `admin` / `Admin@123` وارد شوید؛ اپ از Firebase Auth احراز هویت و پروفایل را از Firestore می‌خواند.
+- **ساخت کاربر جدید بدون پلن Blaze:** در Firebase Console ← Authentication ← Users کاربر را با ایمیل `<username>@hse.local` بسازید و در Firestore سند `users/{uid}` با همان ساختار سند ادمین (با نقش دلخواه) ایجاد کنید. پس از فعال‌سازی Blaze، Cloud Functions آماده در `firebase/functions` را مستقر کنید:
+
+  ```bash
+  cd firebase/functions
+  npm install
+  firebase deploy --only functions
+  ```
 
 ## نقشها و دسترسیها
 

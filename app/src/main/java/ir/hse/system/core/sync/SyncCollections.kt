@@ -3,6 +3,8 @@ package ir.hse.system.core.sync
 import ir.hse.system.core.data.db.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** نام مجموعه‌ها در Cloud Firestore (همان نام جداول محلی) */
 object Collections {
@@ -97,8 +99,14 @@ class GenericCollection<T : Syncable>(
 class UserCollection(private val db: HseDatabase) : SyncCollection<UserEntity> {
     override val name = Collections.USERS
 
-    override fun serialize(entity: UserEntity): String =
-        syncJson.encodeToString(UserEntity.serializer(), entity.copy(passwordHash = "", passwordSalt = ""))
+    override fun serialize(entity: UserEntity): String {
+        // فیلدهای رمز هرگز در سند ابری نوشته نمی‌شوند (حتی به‌صورت خالی)
+        val obj = syncJson.parseToJsonElement(
+            syncJson.encodeToString(UserEntity.serializer(), entity.copy(passwordHash = "", passwordSalt = ""))
+        ).jsonObject
+        val cleaned = JsonObject(obj.filterKeys { it != "passwordHash" && it != "passwordSalt" })
+        return syncJson.encodeToString(JsonObject.serializer(), cleaned)
+    }
 
     override fun deserialize(json: String): UserEntity? =
         try { syncJson.decodeFromString(UserEntity.serializer(), json) } catch (e: Exception) { null }

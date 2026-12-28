@@ -41,16 +41,6 @@ service cloud.firestore {
     }
 
     // فیلدهای سیستمی که کلاینت اجازه دستکاری ندارند
-    function protectedFieldsUnchanged() {
-      return request.resource.data.diff(resource.data)
-        .affectedKeys()
-        .hasOnly([
-          'title', 'description', 'location', 'severity', 'status',
-          'actionTaken', 'assigneeId', 'assigneeName', 'dueDate',
-          'imagePath', 'imageUrl', 'updatedAt', 'version', 'syncState'
-        ]);
-    }
-
     // ثابت ماندن createdBy و createdAt پس از ایجاد
     function ownershipKept() {
       return request.resource.data.createdBy == resource.data.createdBy
