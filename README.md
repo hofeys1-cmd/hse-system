@@ -116,6 +116,32 @@ D:\tools\gradle-8.10.2\bin\gradle.bat assembleDebug
 
 خروجی: `app\build\outputs\apk\debug\app-debug.apk` (آخرین بیلد: ۲۵.۷MB)
 
+## بیلد و اجرای خودکار روی GitHub (بدون نیاز به کامپیوتر شخصی)
+
+دو ورک‌فلو در `.github/workflows/` تعریف شده است:
+
+| ورک‌فلو | کار |
+|---|---|
+| `build-apk.yml` | با هر push به شاخه `main` (یا دستی از تب Actions) روی سرور GitHub APK را می‌سازد، در Artifacts می‌گذارد و Release با تگ `latest` به‌روزرسانی می‌کند |
+| `emulator-smoke.yml` | اپ را روی **امولاتور اندروید ابری** نصب و اجرا می‌کند، اسکرین‌شات صفحه ورود و لاگ‌ها را در Artifacts ذخیره می‌کند |
+
+پس از push روی GitHub:
+
+- فایل APK از این آدرس قابل دانلود روی گوشی است:
+  `https://github.com/<username>/<repo>/releases/latest/download/app-debug.apk`
+- در تب **Actions** می‌توانید وضعیت بیلد و اسکرین‌شات‌های اجرای اپ روی امولاتور را ببینید.
+
+> نکته: اپ اندروید در مرورگر اجرا نمی‌شود؛ «اجرا روی GitHub» یعنی بیلد در سرور GitHub انجام می‌شود و اختیاری اپ روی امولاتور ابری همان سرور اجرا و تست می‌شود. خودِ اپ روی گوشی نصب می‌شود و برای همگام‌سازی آنلاین بین گوشی‌ها از حالت ابری Firebase (بخش قبل) استفاده می‌کند.
+
+### اتصال اولیه به GitHub
+
+```bat
+D:\tools\mingit\cmd\git.exe remote add origin https://github.com/<username>/<repo>.git
+D:\tools\mingit\cmd\git.exe push -u origin main
+```
+
+(برای احراز هویت، هنگام push نام کاربری و یک Personal Access Token با دسترسی `repo` وارد می‌شود.)
+
 ## عیبیابی
 
 | مشکل | راهحل |
