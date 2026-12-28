@@ -77,10 +77,10 @@ def find_clickable_text(xml, substr):
 
 
 def on_dashboard(xml):
-    return bool(
-        find_text(xml, "دسترسی سریع")
-        or find_text(xml, "خوش آمدید")
-        or find_text(xml, "آخرین فعالیت")
+    # نکته: bool(عنصر XML بدون فرزند) در ElementTree برابر False است؛ پس صریح با is not None بررسی می‌شود
+    return any(
+        find_text(xml, key) is not None
+        for key in ("دسترسی سریع", "خوش آمدید", "آخرین فعالیت")
     )
 
 

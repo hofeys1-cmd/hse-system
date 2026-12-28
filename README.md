@@ -15,6 +15,12 @@
   <img src="docs/screenshots/login.png" width="320" alt="اعلان مجوز هنگام اولین اجرا">
 </p>
 
+داشبورد پس از ورود ابری (روی همان امولاتور):
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" width="320" alt="داشبورد سامانه">
+</p>
+
 ## معماری
 
 ```
