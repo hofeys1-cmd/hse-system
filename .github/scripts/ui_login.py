@@ -221,6 +221,13 @@ def run_instructions_flow():
     time.sleep(1.0)
     save_shot("screenshot-instruction-pending.png")
 
+    # اسکرول در PDF پیش‌نویس برای بررسی صفحات داخلی (سربرگ، وضعیت ویرایش، فهرست)
+    for i in range(1, 4):
+        sh("adb", "shell", "input", "swipe", "540", "1750", "540", "950", "600")
+        time.sleep(2.0)
+        save_shot(f"screenshot-instruction-inner{i}.png")
+    xml = dump()
+
     approve = None
     for n, agg in find_clickables(xml, "تأیید و انتشار"):
         if "درج مهر" in agg:

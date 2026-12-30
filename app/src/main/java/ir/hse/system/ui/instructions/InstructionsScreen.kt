@@ -283,6 +283,7 @@ private fun InstructionCard(ins: InstructionEntity, onOpen: () -> Unit) {
         },
         iconColor = color,
         trailing = { StatusChip(if (approved) "تأیید شده" else status.fa, color) },
+        titleMaxLines = 2,
         onClick = onOpen
     )
 }

@@ -349,7 +349,7 @@ object InstructionPdfBuilder {
                 meta, tp(size = 8.3f, color = DARK), (HDR_COLS[2] - 14f).toInt(), Layout.Alignment.ALIGN_NORMAL, 1.32f
             )
             canvas.save()
-            canvas.translate(titleLeft + 7f, top + ((HDR_H - metaSt.height) / 2f).coerceAtLeast(2f))
+            canvas.translate(left + 7f, top + ((HDR_H - metaSt.height) / 2f).coerceAtLeast(2f))
             metaSt.draw(canvas)
             canvas.restore()
 

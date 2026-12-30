@@ -318,6 +318,7 @@ fun SyncStatusBanner(
 fun ListItemCard(
     title: String, subtitle: String, icon: ImageVector, iconColor: Color,
     modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null,
+    titleMaxLines: Int = 1,
     onClick: (() -> Unit)? = null
 ) {
     Card(
@@ -334,7 +335,7 @@ fun ListItemCard(
             ) { Icon(icon, null, tint = iconColor, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) Text(
                     subtitle, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis
