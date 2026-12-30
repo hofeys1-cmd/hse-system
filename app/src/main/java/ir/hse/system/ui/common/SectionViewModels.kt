@@ -3,6 +3,7 @@ package ir.hse.system.ui.common
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ir.hse.system.core.checklists.StandardChecklist
 import ir.hse.system.core.data.db.*
 import ir.hse.system.core.data.model.*
 import ir.hse.system.core.data.repository.AttachmentStore
@@ -162,6 +163,17 @@ class ChecklistViewModel(c: AppContainer) : SectionViewModel(c) {
         viewModelScope.launch { c.checklistRepo.addTemplate(requireUser(), title, category, items) }
     }
 
+    /** افزودن قالب‌های استاندارد که هم‌عنوانشان از قبل وجود ندارد */
+    fun addStandardTemplates(items: List<StandardChecklist>) {
+        viewModelScope.launch {
+            val u = user.value ?: return@launch
+            val existing = templates.value.map { it.title }.toSet()
+            items.filter { it.title !in existing }.forEach { t ->
+                c.checklistRepo.addTemplate(u, t.title, t.category, t.items)
+            }
+        }
+    }
+
     fun deleteTemplate(t: ChecklistTemplateEntity) {
         viewModelScope.launch { c.syncEngine.moveToRecycleBin("checklist_templates", t.id, requireUser().id, requireUser().fullName) }
     }
@@ -195,9 +207,23 @@ class DocumentsViewModel(c: AppContainer) : SectionViewModel(c) {
     fun search(q: String) { _query.value = q }
 
     fun add(docNumber: String, title: String, category: String, version: String,
-            issueDate: Long, reviewDate: Long, status: DocStatus, notes: String) {
+            issueDate: Long, reviewDate: Long, status: DocStatus, notes: String, attachmentUri: Uri? = null) {
         viewModelScope.launch {
-            c.docRepo.add(requireUser(), docNumber, title, category, version, issueDate, reviewDate, status, "", notes)
+            val filePath = attachmentUri?.let { uri ->
+                runCatching {
+                    val mime = c.context.contentResolver.getType(uri) ?: ""
+                    val ext = when {
+                        mime.contains("pdf") -> "pdf"
+                        mime.startsWith("image/") -> mime.substringAfter('/').substringBefore('+').ifBlank { "jpg" }
+                        mime.contains("word") -> "docx"
+                        mime.contains("excel") || mime.contains("spreadsheet") -> "xlsx"
+                        mime.startsWith("text/") -> "txt"
+                        else -> "bin"
+                    }
+                    AttachmentStore.saveFromUri(c.context, uri, ext)
+                }.getOrNull()
+            } ?: ""
+            c.docRepo.add(requireUser(), docNumber, title, category, version, issueDate, reviewDate, status, filePath, notes)
         }
     }
 

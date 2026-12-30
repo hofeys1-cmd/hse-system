@@ -38,7 +38,8 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
 
     val items = listOf(
         Item(HseDestination.USERS, "مدیریت کاربران", "ایجاد کاربر، نقش‌ها و مجوزها", Icons.Rounded.ManageAccounts, HseColors.OrgBlue, Permission.MANAGE_USERS),
-        Item(HseDestination.SYNC, "وضعیت همگام‌سازی", "صف ارسال، خطاها و تعارض‌ها", Icons.Rounded.CloudSync, HseColors.SafetyGreen),
+        Item(HseDestination.SYNC, "وضعیت همگام‌سازی", "صف ارسال، تعارض‌ها و سطل بازیافت", Icons.Rounded.CloudSync, HseColors.SafetyGreen),
+        Item(HseDestination.LOGS, "تاریخچه فعالیت‌ها", "گزارش کامل رویدادها و اقدامات کاربران", Icons.Rounded.History, HseColors.Purple, Permission.VIEW_LOGS),
         Item(HseDestination.CHECKLISTS, "چک‌لیست‌ها", "قالب‌ها و نتایج تکمیل‌شده", Icons.Rounded.FactCheck, HseColors.Purple, Permission.FILL_CHECKLISTS),
         Item(HseDestination.DOCUMENTS, "کنترل اسناد", "شماره‌گذاری، نسخه و وضعیت", Icons.Rounded.Folder, HseColors.Teal, Permission.VIEW_DOCS),
         Item(HseDestination.INSTRUCTIONS, "دستورالعمل‌ها", "انتشار و ثبت مطالعه", Icons.Rounded.Description, HseColors.WarningOrange),

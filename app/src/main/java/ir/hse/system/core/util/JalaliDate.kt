@@ -129,7 +129,10 @@ object JalaliDate {
     }
 
     /** آیا سال شمسی کبیسه است */
-    fun isLeap(jy: Int): Boolean = toGregorian(jy, 12, 30).let { (gy, gm, gd) -> gm == 12 && gd == 30 && fromGregorian(gy, 12, 30).day == 30 }
+    fun isLeap(jy: Int): Boolean = toGregorian(jy, 12, 30).let { (gy, gm, gd) ->
+        val back = fromGregorian(gy, gm, gd)
+        back.year == jy && back.month == 12 && back.day == 30
+    }
 
     fun daysInMonth(jy: Int, jm: Int): Int = when {
         jm <= 6 -> 31

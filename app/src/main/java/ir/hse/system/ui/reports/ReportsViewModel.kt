@@ -51,22 +51,23 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    val rangeLabels = listOf("امروز", "این هفته", "این ماه", "این سال (۱۴۰۵)", "۳۰ روز اخیر")
+    private val thisYearLabel = "این سال (${JalaliDate.toFa(JalaliDate.fromMillis(System.currentTimeMillis()).year)})"
+    val rangeLabels = listOf("امروز", "این هفته", "این ماه", thisYearLabel, "۳۰ روز اخیر")
 
     fun selectByLabel(label: String) {
-        when (label) {
-            "امروز" -> set(ReportRange(label, JalaliDate.rangeToday()))
-            "این هفته" -> set(ReportRange(label, JalaliDate.rangeThisWeek()))
-            "این ماه" -> set(ReportRange(label, JalaliDate.rangeThisMonth()))
-            "این سال (۱۴۰۵)" -> set(ReportRange(label, JalaliDate.rangeThisYear()))
-            "۳۰ روز اخیر" -> set(ReportRange(label, JalaliDate.rangeLastDays(30)))
+        when {
+            label == "امروز" -> set(ReportRange(label, JalaliDate.rangeToday()))
+            label == "این هفته" -> set(ReportRange(label, JalaliDate.rangeThisWeek()))
+            label == "این ماه" -> set(ReportRange(label, JalaliDate.rangeThisMonth()))
+            label.startsWith("این سال") -> set(ReportRange(thisYearLabel, JalaliDate.rangeThisYear()))
+            label == "۳۰ روز اخیر" -> set(ReportRange(label, JalaliDate.rangeLastDays(30)))
         }
     }
 
     fun selectThisDay() = set(ReportRange("امروز", JalaliDate.rangeToday()))
     fun selectThisWeek() = set(ReportRange("این هفته", JalaliDate.rangeThisWeek()))
     fun selectThisMonth() = set(ReportRange("این ماه", JalaliDate.rangeThisMonth()))
-    fun selectThisYear() = set(ReportRange("این سال", JalaliDate.rangeThisYear()))
+    fun selectThisYear() = set(ReportRange(thisYearLabel, JalaliDate.rangeThisYear()))
     fun selectLast30() = set(ReportRange("۳۰ روز اخیر", JalaliDate.rangeLastDays(30)))
 
     private fun set(r: ReportRange) {

@@ -21,6 +21,9 @@ interface UserDao {
     @Query("SELECT * FROM users ORDER BY createdAt ASC")
     fun observeAll(): Flow<List<UserEntity>>
 
+    @Query("SELECT * FROM users ORDER BY createdAt ASC")
+    suspend fun all(): List<UserEntity>
+
     @Query("SELECT COUNT(*) FROM users WHERE enabled = 1")
     fun observeActiveCount(): Flow<Int>
 

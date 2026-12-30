@@ -2,6 +2,9 @@ package ir.hse.system.core.data.repository
 
 import android.content.Context
 import ir.hse.system.core.data.db.HseDatabase
+import ir.hse.system.core.data.db.Syncable
+import ir.hse.system.core.data.db.UserEntity
+import ir.hse.system.core.sync.Collections
 import ir.hse.system.core.sync.syncJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -35,8 +38,16 @@ class BackupManager(private val context: Context, private val db: HseDatabase) {
 
         ZipOutputStream(file.outputStream().buffered()).use { zip ->
             for (collection in collections) {
-                val items = collection.allLocal()
-                val arr = buildJsonArrayFrom(items.map { syncJson.parseToJsonElement(collection.serialize(it)).jsonObject })
+                // پشتیبان محلی کاربران شامل هش نمک‌دار رمز است؛ این داده هرگز به ابر ارسال نمی‌شود
+                // (UserCollection.serialize هنگام همگام‌سازی، هش و نمک را حذف می‌کند).
+                val items: List<Syncable> =
+                    if (collection.name == Collections.USERS) db.userDao().all()
+                    else collection.allLocal()
+                val arr = buildJsonArrayFrom(items.map { entity ->
+                    val json = if (entity is UserEntity) syncJson.encodeToString(UserEntity.serializer(), entity)
+                    else collection.serialize(entity)
+                    syncJson.parseToJsonElement(json).jsonObject
+                })
                 if (arr.isNotEmpty()) {
                     zip.putNextEntry(ZipEntry("${collection.name}.json"))
                     zip.write(syncJson.encodeToString(JsonObject.serializer(), arr).toByteArray(Charsets.UTF_8))

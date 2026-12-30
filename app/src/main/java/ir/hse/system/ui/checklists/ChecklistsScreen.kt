@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -13,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.hse.system.core.checklists.ChecklistLibrary
+import ir.hse.system.core.checklists.StandardChecklist
 import ir.hse.system.core.data.db.ChecklistAnswer
 import ir.hse.system.core.data.db.ChecklistEntryEntity
 import ir.hse.system.core.data.db.ChecklistTemplateEntity
@@ -40,6 +43,7 @@ fun ChecklistsScreen(onBack: () -> Unit) {
 
     var tab by remember { mutableIntStateOf(0) }
     var showAddTemplate by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
     var fillTarget by remember { mutableStateOf<ChecklistTemplateEntity?>(null) }
     var entryDetail by remember { mutableStateOf<ChecklistEntryEntity?>(null) }
 
@@ -108,13 +112,20 @@ fun ChecklistsScreen(onBack: () -> Unit) {
                 }
             }
             2 -> {
-                if (templates.isEmpty()) {
-                    EmptyState("قالبی تعریف نشده است", icon = Icons.Rounded.ListAlt)
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Button(onClick = { showLibrary = true }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.ListAlt, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("افزودن از کتابخانه چک‌لیست‌های استاندارد")
+                        }
+                    }
+                    if (templates.isEmpty()) {
+                        item { EmptyState("قالبی تعریف نشده است", icon = Icons.Rounded.ListAlt) }
+                    } else {
                         items(templates, key = { "tpl-" + it.id }) { tpl ->
                             val itemCount = Json.decodeFromString(ListSerializer(String.serializer()), tpl.itemsJson).size
                             ListItemCard(
@@ -146,6 +157,15 @@ fun ChecklistsScreen(onBack: () -> Unit) {
         )
     }
 
+    if (showLibrary) {
+        ChecklistLibraryDialog(
+            existingTitles = templates.map { it.title }.toSet(),
+            onDismiss = { showLibrary = false },
+            onAdd = { tpl -> vm.addStandardTemplates(listOf(tpl)) },
+            onAddAll = { list -> vm.addStandardTemplates(list) }
+        )
+    }
+
     fillTarget?.let { tpl ->
         FillChecklistDialog(
             template = tpl,
@@ -168,6 +188,69 @@ fun ChecklistsScreen(onBack: () -> Unit) {
             }
         )
     }
+}
+
+/** دیالوگ کتابخانه چک‌لیست‌های استاندارد: افزودن تک‌تک یا همه قالب‌های آماده */
+@Composable
+private fun ChecklistLibraryDialog(
+    existingTitles: Set<String>,
+    onDismiss: () -> Unit,
+    onAdd: (StandardChecklist) -> Unit,
+    onAddAll: (List<StandardChecklist>) -> Unit
+) {
+    val remaining = ChecklistLibrary.templates.filter { it.title !in existingTitles }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("کتابخانه چک‌لیست‌های استاندارد") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (remaining.isEmpty()) {
+                    Text(
+                        "همه قالب‌های کتابخانه قبلاً به فهرست قالب‌ها اضافه شده‌اند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "${JalaliDate.toFa(remaining.size)} قالب آماده وجود دارد؛ با افزودن، قالب با همان موارد در بخش قالب‌ها ایجاد می‌شود.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    remaining.forEach { tpl ->
+                        Card(shape = RoundedCornerShape(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tpl.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${tpl.category} • ${JalaliDate.toFa(tpl.items.size)} مورد",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { onAdd(tpl) }) { Text("افزودن") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (remaining.isNotEmpty()) {
+                Button(onClick = { onAddAll(remaining) }) { Text("افزودن همه") }
+            } else {
+                Button(onClick = onDismiss) { Text("بستن") }
+            }
+        },
+        dismissButton = {
+            if (remaining.isNotEmpty()) {
+                TextButton(onClick = onDismiss) { Text("بستن") }
+            }
+        }
+    )
 }
 
 /** دیالوگ تعریف قالب چک‌لیست با افزودن پویای آیتم‌ها */

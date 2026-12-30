@@ -20,8 +20,8 @@ android {
         applicationId = "ir.hse.system"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         vectorDrawables { useSupportLibrary = true }
     }
     buildToolsVersion = "34.0.0"
@@ -90,4 +90,5 @@ dependencies {
     implementation(libs.firebase.functions)
     implementation(libs.coil.compose)
     debugImplementation(libs.androidx.ui.tooling)
+    testImplementation(libs.junit)
 }

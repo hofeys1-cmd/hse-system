@@ -16,9 +16,10 @@ internal fun newSyncState(): String =
 
 /** ذخیره تصاویر پیوست به‌صورت محلی (آپلود ابری در زمان همگام‌سازی توسط FileSync انجام می‌شود) */
 object AttachmentStore {
-    fun saveFromUri(context: Context, uri: Uri): String {
+    fun saveFromUri(context: Context, uri: Uri, extension: String = "jpg"): String {
         val dir = File(context.filesDir, "attachments").apply { mkdirs() }
-        val file = File(dir, "${UUID.randomUUID()}.jpg")
+        val ext = extension.trim().trimStart('.').ifBlank { "bin" }
+        val file = File(dir, "${UUID.randomUUID()}.$ext")
         context.contentResolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { output -> input.copyTo(output) }
         }

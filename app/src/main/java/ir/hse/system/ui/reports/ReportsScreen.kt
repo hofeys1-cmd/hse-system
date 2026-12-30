@@ -46,7 +46,7 @@ fun ReportsScreen(onBack: () -> Unit) {
             // انتخاب بازه
             Text("بازه گزارش", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf("امروز", "این هفته", "این ماه").forEach { label ->
+                vm.rangeLabels.take(3).forEach { label ->
                     FilterChip(
                         selected = selected?.label == label,
                         onClick = { vm.selectByLabel(label) },
@@ -56,7 +56,7 @@ fun ReportsScreen(onBack: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                listOf("این سال (۱۴۰۵)", "۳۰ روز اخیر").forEach { label ->
+                vm.rangeLabels.drop(3).forEach { label ->
                     FilterChip(
                         selected = selected?.label == label,
                         onClick = { vm.selectByLabel(label) },

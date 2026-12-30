@@ -33,6 +33,7 @@ import ir.hse.system.ui.documents.DocumentsScreen
 import ir.hse.system.ui.fire.FireScreen
 import ir.hse.system.ui.hse.HseScreen
 import ir.hse.system.ui.instructions.InstructionsScreen
+import ir.hse.system.ui.logs.LogsScreen
 import ir.hse.system.ui.medical.MedicalScreen
 import ir.hse.system.ui.more.MoreScreen
 import ir.hse.system.ui.navigation.BottomTab
@@ -86,6 +87,7 @@ fun MainScreen(onLogout: () -> Unit) {
             composable(HseDestination.REPORTS) { ReportsScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.USERS) { UsersScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.SYNC) { SyncStatusScreen(onBack = { navController.popBackStack() }) }
+            composable(HseDestination.LOGS) { LogsScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.NOTIFICATIONS) { NotificationsScreen() }
             composable(HseDestination.SETTINGS) {
                 SettingsScreen(onLogout = onLogout) { route -> navController.navigate(route) }

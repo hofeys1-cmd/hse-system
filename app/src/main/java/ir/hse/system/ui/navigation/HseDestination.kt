@@ -22,6 +22,7 @@ object HseDestination {
     const val INSTRUCTIONS = "instructions"
     const val USERS = "users"
     const val SYNC = "sync"
+    const val LOGS = "logs"
 }
 
 /** تب‌های نوار پایین */
