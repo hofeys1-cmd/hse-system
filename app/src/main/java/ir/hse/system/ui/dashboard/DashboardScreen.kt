@@ -69,7 +69,7 @@ fun DashboardScreen(
             Spacer(Modifier.height(12.dp))
 
             SyncStatusBanner(
-                online = sync.online || !sync.cloudMode,
+                online = sync.online,
                 syncing = sync.syncing,
                 pendingOps = sync.pendingOps,
                 cloudMode = sync.cloudMode,
