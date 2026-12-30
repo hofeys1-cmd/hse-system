@@ -2,11 +2,12 @@ package ir.hse.system.ui.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import ir.hse.system.core.data.db.ActivityLogEntity
+import ir.hse.system.core.data.db.HseReportEntity
 import ir.hse.system.core.data.db.UserEntity
 import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.data.model.RolePermissions
-import ir.hse.system.core.sync.SyncEngine
 import ir.hse.system.core.sync.SyncUiState
 import ir.hse.system.di.AppContainer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,12 +16,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** داده‌های داشبورد */
 data class DashboardStats(
     val instructions: Int = 0,
     val activeDocs: Int = 0,
+    val docsTotal: Int = 0,
     val checklistsApproved: Int = 0,
+    val checklistsCompleted: Int = 0,
     val checklistsPending: Int = 0,
     val usersActive: Int = 0,
     val reportsTotal: Int = 0,
@@ -29,8 +33,13 @@ data class DashboardStats(
     val incidents: Int = 0,
     val fireEquipment: Int = 0,
     val faultyEquipment: Int = 0,
-    val recentLogs: List<ir.hse.system.core.data.db.ActivityLogEntity> = emptyList(),
-    val recentReports: List<ir.hse.system.core.data.db.HseReportEntity> = emptyList()
+    // درصد تغییر نسبت به ۳۰ روز قبل (null یعنی داده‌ای برای مقایسه نیست)
+    val instructionsTrend: Int? = null,
+    val checklistsTrend: Int? = null,
+    val docsTrend: Int? = null,
+    val incidentsTrend: Int? = null,
+    val recentLogs: List<ActivityLogEntity> = emptyList(),
+    val recentReports: List<HseReportEntity> = emptyList()
 )
 
 class DashboardViewModel(private val c: AppContainer) : ViewModel() {
@@ -41,13 +50,18 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     val syncState: StateFlow<SyncUiState> = c.syncEngine.state
 
     private data class DomainCounts(
-        val instructions: Int, val activeDocs: Int, val docsTotal: Int,
-        val checklistsApproved: Int, val checklistsPending: Int, val usersActive: Int,
-        val reports: List<ir.hse.system.core.data.db.HseReportEntity>,
-        val equipment: Int, val faulty: Int
+        val instructionsAll: List<ir.hse.system.core.data.db.InstructionEntity>,
+        val docsAll: List<ir.hse.system.core.data.db.DocumentEntity>,
+        val entriesAll: List<ir.hse.system.core.data.db.ChecklistEntryEntity>,
+        val usersActive: Int,
+        val reports: List<HseReportEntity>
     )
 
-    private data class LogsData(val logs: List<ir.hse.system.core.data.db.ActivityLogEntity>)
+    private data class ExtraData(
+        val equipment: Int,
+        val faulty: Int,
+        val logs: List<ActivityLogEntity>
+    )
 
     private val domainFlow = combine(
         c.instructionRepo.observeAll(),
@@ -56,16 +70,7 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         c.userRepo.observeActiveCount(),
         c.hseRepo.observeAll()
     ) { instructions, docs, entries, usersActive, reports ->
-        DomainCounts(
-            instructions = instructions.count { it.published },
-            activeDocs = docs.count { it.status == "APPROVED" },
-            docsTotal = docs.size,
-            checklistsApproved = entries.count { it.approvalStatus == "APPROVED" },
-            checklistsPending = entries.count { it.approvalStatus == "PENDING" },
-            usersActive = usersActive,
-            reports = reports,
-            equipment = 0, faulty = 0
-        )
+        DomainCounts(instructions, docs, entries, usersActive, reports)
     }
 
     private val extraFlow = combine(
@@ -73,23 +78,30 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         c.fireRepo.observeFaultyCount(),
         c.db.logDao().observeRecent(8)
     ) { equipment, faulty, logs ->
-        Triple(equipment, faulty, logs)
+        ExtraData(equipment, faulty, logs)
     }
 
     val stats: StateFlow<DashboardStats> = combine(domainFlow, extraFlow, c.hseRepo.observeUrgent()) { d, e, urgent ->
+        val incidents = d.reports.filter { it.type in setOf("INCIDENT", "NEAR_MISS") }
         DashboardStats(
-            instructions = d.instructions,
-            activeDocs = d.activeDocs,
-            checklistsApproved = d.checklistsApproved,
-            checklistsPending = d.checklistsPending,
+            instructions = d.instructionsAll.count { it.published },
+            activeDocs = d.docsAll.count { it.status == "APPROVED" },
+            docsTotal = d.docsAll.size,
+            checklistsApproved = d.entriesAll.count { it.approvalStatus == "APPROVED" },
+            checklistsCompleted = d.entriesAll.size,
+            checklistsPending = d.entriesAll.count { it.approvalStatus == "PENDING" },
             usersActive = d.usersActive,
             reportsTotal = d.reports.size,
             urgentReports = urgent,
             openReports = d.reports.count { it.status != "CLOSED" },
-            incidents = d.reports.count { it.type in setOf("INCIDENT", "NEAR_MISS") },
-            fireEquipment = e.first,
-            faultyEquipment = e.second,
-            recentLogs = e.third,
+            incidents = incidents.size,
+            fireEquipment = e.equipment,
+            faultyEquipment = e.faulty,
+            instructionsTrend = trendPercent(d.instructionsAll.map { it.createdAt }),
+            checklistsTrend = trendPercent(d.entriesAll.map { it.createdAt }),
+            docsTrend = trendPercent(d.docsAll.map { it.createdAt }),
+            incidentsTrend = trendPercent(incidents.map { it.createdAt }),
+            recentLogs = e.logs,
             recentReports = d.reports.take(5)
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardStats())
@@ -107,4 +119,15 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         _user.value?.let { RolePermissions.of(Role.from(it.role)).contains(p) } == true
 
     fun refresh() { loadUser() }
+
+    /** درصد تغییر تعداد رکوردهای ۳۰ روز اخیر نسبت به ۳۰ روز پیش از آن */
+    private fun trendPercent(times: List<Long>): Int? {
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val current = times.count { it in (now - 30 * day)..now }
+        val previous = times.count { it in (now - 60 * day) until (now - 30 * day) }
+        if (current == 0 && previous == 0) return null
+        if (previous == 0) return 100
+        return ((current - previous) * 100.0 / previous).roundToInt()
+    }
 }

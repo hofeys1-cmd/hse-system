@@ -2,9 +2,10 @@
 <resources>
     <style name="Theme.HseSystem" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/hse_window_background</item>
-        <item name="android:statusBarColor">@color/hse_dark_blue</item>
-        <item name="android:navigationBarColor">@color/hse_dark_blue</item>
+        <item name="android:statusBarColor">#FF071A33</item>
+        <item name="android:navigationBarColor">#FF071A33</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:colorPrimary">@color/hse_org_blue</item>
         <item name="android:colorPrimaryDark">@color/hse_dark_blue</item>

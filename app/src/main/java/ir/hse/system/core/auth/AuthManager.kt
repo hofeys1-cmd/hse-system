@@ -15,6 +15,7 @@ import ir.hse.system.core.sync.SyncEngine
 import ir.hse.system.core.sync.mapToJsonObject
 import ir.hse.system.core.sync.syncJson
 import ir.hse.system.core.util.PasswordHasher
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
@@ -120,6 +121,65 @@ class AuthManager(
         session.startSession(user.id, remember, user.username)
         log(updated, "ورود به سامانه", if (Cloud.configured) "ورود موفق (آفلاین)" else "ورود موفق")
         return LoginResult.Success(updated)
+    }
+
+    /** آخرین نام کاربری به‌خاطر سپرده‌شده روی این دستگاه */
+    suspend fun rememberedUsername(): String = session.rememberedUsername.first()
+
+    /** کاربری که ورود بیومتریک برایش روی این دستگاه فعال شده است */
+    suspend fun biometricUserId(): String = session.biometricUserId.first()
+
+    /** ثبت درخواست بازیابی رمز عبور (توسط کاربر در صفحه ورود) */
+    suspend fun requestPasswordReset(identifier: String): String {
+        val login = identifier.trim()
+        val user = dao.findByLogin(login)
+        db.logDao().insert(
+            ActivityLogEntity(
+                id = UUID.randomUUID().toString(),
+                userId = user?.id ?: "guest",
+                userName = user?.fullName ?: login,
+                action = "درخواست بازیابی رمز عبور",
+                detail = "کاربر «$login» درخواست بازیابی رمز عبور ثبت کرد",
+                timestamp = System.currentTimeMillis(),
+                synced = false
+            )
+        )
+        return if (Cloud.configured)
+            "درخواست شما ثبت شد. بازیابی رمز در حالت ابری توسط مدیر سامانه انجام می‌شود؛ لطفاً با مدیر سامانه تماس بگیرید تا رمز موقت برای شما صادر شود."
+        else
+            "درخواست شما ثبت شد. مدیر سامانه می‌تواند از بخش «مدیریت کاربران ← بازیابی رمز» برای شما رمز موقت صادر کند."
+    }
+
+    /** ثبت درخواست ایجاد حساب کاربری جدید (ثبت‌نام توسط مدیر سامانه انجام می‌شود) */
+    suspend fun requestAccount(
+        fullName: String, username: String, phone: String, requestedRole: Role, note: String
+    ): Pair<Boolean, String> {
+        val uname = username.trim()
+        val name = fullName.trim()
+        if (name.length < 3) return false to "نام و نام خانوادگی را کامل وارد کنید"
+        if (!USERNAME_REGEX.matches(uname)) return false to "نام کاربری فقط با حروف لاتین، رقم، نقطه و زیرخط (حداقل ۳ کاراکتر)"
+        if (requestedRole == Role.SUPER_ADMIN) return false to "این نقش فقط توسط مدیر کل سیستم قابل تعیین است"
+        if (dao.findByLogin(uname) != null) {
+            return false to "این نام کاربری قبلاً ثبت شده است؛ اگر رمز را فراموش کرده‌اید از «فراموشی رمز عبور» استفاده کنید"
+        }
+        val detail = "نام: $name | نام کاربری: $uname | موبایل: ${phone.trim().ifBlank { "—" }} | نقش درخواستی: ${requestedRole.fa}" +
+                (if (note.isBlank()) "" else " | توضیح: ${note.trim()}")
+        db.logDao().insert(
+            ActivityLogEntity(
+                id = UUID.randomUUID().toString(),
+                userId = "guest",
+                userName = name,
+                action = "درخواست حساب کاربری جدید",
+                detail = detail,
+                timestamp = System.currentTimeMillis(),
+                synced = false
+            )
+        )
+        val msg = if (Cloud.configured)
+            "درخواست شما ثبت شد. مدیر سامانه نام کاربری «$uname» را ایجاد و رمز موقت را به شما اعلام می‌کند."
+        else
+            "درخواست شما ثبت شد. مدیر سامانه از بخش «مدیریت کاربران» حساب شما را ایجاد و رمز موقت را اعلام می‌کند."
+        return true to msg
     }
 
     /** ورود با اثر انگشت برای کاربری که قبلاً روی این دستگاه فعال کرده است */

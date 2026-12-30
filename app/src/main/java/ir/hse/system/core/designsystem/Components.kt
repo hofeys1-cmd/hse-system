@@ -1,5 +1,6 @@
 package ir.hse.system.core.designsystem
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,29 +17,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.hse.system.R
 import ir.hse.system.core.data.model.*
 import ir.hse.system.core.util.JalaliDate
 
-/** لوگوی سامانه: سپر + کلاه ایمنی + برگ */
+/** لوگوی سامانه: سپر + کلاه ایمنی + برگ (وکتور اختصاصی) */
 @Composable
-fun HseLogo(size: Int = 64, tint: Color = Color.White) {
-    Box(
-        modifier = Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3).dp))
-            .background(Brush.verticalGradient(listOf(HseColors.SafetyGreen, HseColors.OrgBlue))),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.HealthAndSafety, null, tint = tint, modifier = Modifier.size((size * 0.55).dp))
-            Text(
-                "HSE", color = tint, fontSize = (size * 0.28).sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-            )
-        }
-    }
+fun HseLogo(size: Int = 64) {
+    Image(
+        painter = painterResource(R.drawable.ic_hse_shield),
+        contentDescription = "لوگوی HSE",
+        modifier = Modifier.size(size.dp)
+    )
 }
 
 /** کارت آمار داشبورد */
@@ -241,50 +237,78 @@ fun GradientHeader(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** نوار وضعیت اتصال و همگام‌سازی */
+/** نوار وضعیت اتصال و همگام‌سازی (دو بخشی؛ مطابق طرح داشبورد) */
 @Composable
 fun SyncStatusBanner(
     online: Boolean, syncing: Boolean, pendingOps: Int, cloudMode: Boolean, lastSyncAt: Long,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null
 ) {
+    val connected = online
+    val syncOk = cloudMode && !syncing && pendingOps == 0 && lastSyncAt > 0
+    val syncText = when {
+        !cloudMode -> "ذخیره محلی"
+        syncing -> "در حال همگام‌سازی…"
+        pendingOps > 0 -> "${JalaliDate.toFa(pendingOps)} مورد در صف"
+        lastSyncAt <= 0 -> "در انتظار همگام‌سازی"
+        System.currentTimeMillis() - lastSyncAt < 60_000 -> "همین الان"
+        else -> JalaliDate.relative(lastSyncAt)
+    }
     Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = HseColors.DarkBlue.copy(alpha = 0.92f))
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = HseColors.DarkBlue)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                if (online) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                null, tint = if (online) HseColors.SafetyGreen else HseColors.DangerRed, modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (online) "وضعیت اتصال: آنلاین" else "وضعیت اتصال: آفلاین",
-                color = Color.White, style = MaterialTheme.typography.labelLarge
-            )
-            Spacer(Modifier.width(16.dp))
-            Icon(
-                Icons.Rounded.CloudSync, null,
-                tint = when {
-                    syncing -> HseColors.WarningOrange
-                    pendingOps > 0 -> HseColors.WarningOrange
-                    else -> HseColors.SafetyGreen
-                },
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                when {
-                    !cloudMode -> "آخرین همگام‌سازی: حالت محلی"
-                    syncing -> "در حال همگام‌سازی…"
-                    pendingOps > 0 -> "آخرین همگام‌سازی: ${JalaliDate.toFa(pendingOps)} مورد در صف"
-                    else -> "آخرین همگام‌سازی: ${if (lastSyncAt > 0) JalaliDate.relative(lastSyncAt) else "—"}"
-                },
-                color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1
-            )
+            // وضعیت اتصال (سمت راست)
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (connected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                    null, tint = if (connected) HseColors.BrightGreenSoft else HseColors.RedBright,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("وضعیت اتصال:", color = Color.White.copy(alpha = 0.78f), fontSize = 10.5.sp, fontFamily = Vazirmatn)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) HseColors.BrightGreenSoft else HseColors.RedBright))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (connected) "آنلاین" else "آفلاین",
+                            color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                        )
+                    }
+                }
+            }
+            Box(Modifier.width(1.dp).height(38.dp).background(Color.White.copy(alpha = 0.18f)))
+            // آخرین همگام‌سازی (سمت چپ)
+            Row(modifier = Modifier.weight(1f).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.CloudSync, null,
+                    tint = when {
+                        syncing || pendingOps > 0 -> HseColors.WarningOrange
+                        else -> HseColors.BrightGreenSoft
+                    },
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("آخرین همگام‌سازی:", color = Color.White.copy(alpha = 0.78f), fontSize = 10.5.sp, fontFamily = Vazirmatn)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            syncText, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                            fontFamily = Vazirmatn, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (syncOk) {
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.Rounded.CheckCircle, null, tint = HseColors.BrightGreenSoft, modifier = Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

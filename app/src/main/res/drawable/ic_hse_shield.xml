@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- لوگوی سامانه HSE: سپر، کلاه ایمنی و دو برگ -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- قاب سفید سپر -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M60,4 L110,22 L110,58 C110,86 88,106 60,116 C32,106 10,86 10,58 L10,22 Z" />
+    <!-- داخل سپر -->
+    <path
+        android:fillColor="#0A2540"
+        android:pathData="M60,12 L103,27.5 L103,58 C103,82 84,99.5 60,108 C36,99.5 17,82 17,58 L17,27.5 Z" />
+    <!-- حاشیه سبز داخلی -->
+    <path
+        android:strokeColor="#22C55E"
+        android:strokeWidth="3"
+        android:fillColor="#00000000"
+        android:pathData="M60,18 L97,31.5 L97,58 C97,78.5 81,94 60,101.5 C39,94 23,78.5 23,58 L23,31.5 Z" />
+    <!-- کلاه ایمنی -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,58 C38,46 47,37 60,37 C73,37 82,46 82,58 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,58 L87,58 A3,3 0 0 1 90,61 L90,63 A3,3 0 0 1 87,66 L33,66 A3,3 0 0 1 30,63 L30,61 A3,3 0 0 1 33,58 Z" />
+    <path
+        android:fillColor="#0A2540"
+        android:pathData="M58.5,38 L61.5,38 L61.5,57 L58.5,57 Z" />
+    <!-- برگ چپ -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M60,92 C46,90 40,78 46,70 C56,72 62,82 60,92 Z" />
+    <!-- برگ راست -->
+    <path
+        android:fillColor="#2FDD72"
+        android:pathData="M60,92 C74,90 80,78 74,70 C64,72 58,82 60,92 Z" />
+    <!-- ساقه -->
+    <path
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M60,98 L60,88" />
+</vector>

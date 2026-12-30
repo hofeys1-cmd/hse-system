@@ -1,6 +1,9 @@
 package ir.hse.system.ui.dashboard
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,10 +20,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ir.hse.system.R
+import ir.hse.system.core.data.db.ActivityLogEntity
+import ir.hse.system.core.data.db.UserEntity
 import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.designsystem.*
@@ -41,43 +50,149 @@ fun DashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(HseColors.Background)
             .verticalScroll(rememberScrollState())
-            .background(MaterialTheme.colorScheme.background)
     ) {
-        // هدر گرادیان
+        DashboardHero(user = user, unread = unread) { onOpen(HseDestination.NOTIFICATIONS) }
+
+        // برگه اصلی که روی لبه پایین هدر قرار می‌گیرد
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(listOf(HseColors.DarkBlue, HseColors.OrgBlue)),
-                    RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
-                )
-                .padding(20.dp)
+                .offset(y = (-26).dp)
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                .background(HseColors.Background)
+                .padding(top = 18.dp, bottom = 26.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        user?.fullName ?: "کاربر مهمان",
-                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp
+            StatsGrid(stats = stats, onOpen = onOpen)
+
+            Spacer(Modifier.height(12.dp))
+
+            SyncStatusBanner(
+                online = sync.online || !sync.cloudMode,
+                syncing = sync.syncing,
+                pendingOps = sync.pendingOps,
+                cloudMode = sync.cloudMode,
+                lastSyncAt = sync.lastSyncAt,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            ) { onOpen(HseDestination.SYNC) }
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                "دسترسی سریع",
+                color = HseColors.DarkBlue, fontSize = 15.5.sp, fontWeight = FontWeight.Bold,
+                fontFamily = Vazirmatn,
+                modifier = Modifier.padding(horizontal = 20.dp)
+            )
+            Spacer(Modifier.height(10.dp))
+
+            QuickAccessGrid(vm, onOpen)
+
+            Spacer(Modifier.height(18.dp))
+
+            RecentActivities(stats.recentLogs, Modifier.padding(horizontal = 16.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- هدر داشبورد
+
+@Composable
+private fun DashboardHero(user: UserEntity?, unread: Int, onBell: () -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().height(322.dp)) {
+        Image(
+            painter = painterResource(R.drawable.hero_dashboard),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize()
+        )
+        // پوشش رنگی آبی تیره برای خوانایی
+        Box(
+            modifier = Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(
+                        HseColors.NavyDeep.copy(alpha = 0.82f),
+                        HseColors.NavyDeep.copy(alpha = 0.55f),
+                        HseColors.NavyDeep.copy(alpha = 0.42f)
                     )
-                    Text(
-                        user?.let { Role.from(it.role).fa } ?: "",
-                        color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp
+                )
+            )
+        )
+        Box(
+            modifier = Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        HseColors.NavyDeep.copy(alpha = 0.55f),
+                        HseColors.NavyDeep.copy(alpha = 0.25f),
+                        HseColors.NavyDeep.copy(alpha = 0.92f)
                     )
+                )
+            )
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            // ردیف بالا: پروفایل (راست) + زنگ اعلان (چپ)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val fullName = user?.fullName?.takeIf { it.isNotBlank() } ?: "کاربر سامانه"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(HseColors.BrightGreen, HseColors.OrgBlue))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                initialsOf(fullName), color = Color.White, fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(HseColors.BrightGreenSoft)
+                                .border(2.dp, HseColors.NavyDeep, CircleShape)
+                                .align(Alignment.BottomStart)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            fullName, color = Color.White, fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold, fontFamily = Vazirmatn, maxLines = 1
+                        )
+                        Text(
+                            user?.let { Role.from(it.role).fa } ?: "",
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontFamily = Vazirmatn
+                        )
+                    }
                 }
-                Box(contentAlignment = Alignment.TopEnd) {
-                    IconButton(onClick = { onOpen(HseDestination.NOTIFICATIONS) }) {
-                        Icon(Icons.Rounded.Notifications, null, tint = Color.White)
+
+                Spacer(Modifier.weight(1f))
+
+                Box {
+                    IconButton(onClick = onBell) {
+                        Icon(Icons.Rounded.Notifications, "اعلان‌ها", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
                     if (unread > 0) {
                         Surface(
-                            shape = CircleShape, color = HseColors.DangerRed,
-                            modifier = Modifier.size(18.dp)
+                            shape = CircleShape,
+                            color = HseColors.RedBright,
+                            modifier = Modifier.size(18.dp).align(Alignment.TopEnd)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     JalaliDate.toFa(if (unread > 9) 9 else unread),
-                                    color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                    color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -85,183 +200,289 @@ fun DashboardScreen(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.weight(1f))
-                HseLogo(size = 52)
-                Box(Modifier.weight(1f))
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                "به سامانه جامع HSE خوش آمدید",
-                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "${JalaliDate.full(System.currentTimeMillis())}",
-                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // کارت‌های آماری ۲×۲ (مطابق طرح)
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard(
-                    icon = Icons.Rounded.Description, value = JalaliDate.toFa(stats.instructions),
-                    label = "دستورالعمل‌های کاری", color = HseColors.SafetyGreen,
-                    modifier = Modifier.weight(1f)
+            // لوگو و خوش‌آمد (وسط)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                HseLogo(size = 68)
+                Text(
+                    "HSE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = Vazirmatn, letterSpacing = 1.sp
                 )
-                StatCard(
-                    icon = Icons.Rounded.FactCheck, value = JalaliDate.toFa(stats.checklistsApproved),
-                    label = "چک‌لیست‌های تأییدشده", color = HseColors.OrgBlue,
-                    modifier = Modifier.weight(1f)
+                Text(
+                    "Health • Safety • Environment",
+                    color = Color.White.copy(alpha = 0.92f), fontSize = 10.5.sp, fontFamily = Vazirmatn
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatCard(
-                    icon = Icons.Rounded.ReportProblem, value = JalaliDate.toFa(stats.urgentReports),
-                    label = "گزارش‌های حادثه (فعال)", color = HseColors.DangerRed,
-                    modifier = Modifier.weight(1f)
+                Spacer(Modifier.height(9.dp))
+                Text(
+                    "به سامانه جامع HSE خوش آمدید",
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
                 )
-                StatCard(
-                    icon = Icons.Rounded.Folder, value = JalaliDate.toFa(stats.activeDocs),
-                    label = "اسناد و مدارک", color = HseColors.Purple,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // نوار وضعیت اتصال و همگام‌سازی
-        SyncStatusBanner(
-            online = sync.online || !sync.cloudMode,
-            syncing = sync.syncing,
-            pendingOps = sync.pendingOps,
-            cloudMode = sync.cloudMode,
-            lastSyncAt = sync.lastSyncAt,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        // دسترسی سریع
-        SectionTitle(
-            "دسترسی سریع",
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
-        Spacer(Modifier.height(10.dp))
-
-        val tiles = quickAccessTiles(vm)
-        Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            tiles.chunked(2).forEach { rowTiles ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    rowTiles.forEach { tile ->
-                        QuickTile(tile, Modifier.weight(1f)) { onOpen(tile.route) }
-                    }
-                    if (rowTiles.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        // آخرین فعالیت‌ها
-        Card(
-            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Column(Modifier.padding(16.dp)) {
+                Spacer(Modifier.height(7.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("آخرین فعالیت‌ها", style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(Modifier.height(8.dp))
-                if (stats.recentLogs.isEmpty()) {
-                    Text(
-                        "فعالیتی ثبت نشده است",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Icon(
+                        Icons.Rounded.CalendarMonth, null, tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(16.dp)
                     )
-                } else {
-                    stats.recentLogs.take(5).forEach { log ->
-                        Row(
-                            modifier = Modifier.padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = HseColors.SafetyGreen.copy(alpha = 0.15f),
-                                modifier = Modifier.size(8.dp)
-                            ) {}
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "${log.action} — ${log.userName}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                JalaliDate.relative(log.timestamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        JalaliDate.full(System.currentTimeMillis()),
+                        color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontFamily = Vazirmatn
+                    )
                 }
             }
         }
-
-        Spacer(Modifier.height(24.dp))
     }
 }
 
-data class QuickTile(val label: String, val icon: ImageVector, val color: Color, val route: String)
+private fun initialsOf(name: String): String {
+    val parts = name.trim().split(" ").filter { it.isNotBlank() }
+    return when {
+        parts.isEmpty() -> "HSE"
+        parts.size == 1 -> parts[0].take(1)
+        else -> parts[0].take(1) + parts[1].take(1)
+    }
+}
 
-private fun quickAccessTiles(vm: DashboardViewModel): List<QuickTile> {
-    val t = mutableListOf<QuickTile>()
-    if (vm.hasPermission(Permission.VIEW_HSE)) t += QuickTile("گزارش‌های HSE", Icons.Rounded.Shield, HseColors.SafetyGreen, HseDestination.HSE)
-    if (vm.hasPermission(Permission.VIEW_FIRE)) t += QuickTile("آتش‌نشانی", Icons.Rounded.LocalFireDepartment, HseColors.DangerRed, HseDestination.FIRE)
-    if (vm.hasPermission(Permission.VIEW_MEDICAL)) t += QuickTile("بهداری", Icons.Rounded.MedicalServices, HseColors.DangerRed, HseDestination.MEDICAL)
-    if (vm.hasPermission(Permission.VIEW_DEFENSE)) t += QuickTile("پدافند غیرعامل", Icons.Rounded.GppGood, HseColors.OrgBlue, HseDestination.DEFENSE)
-    if (vm.hasPermission(Permission.FILL_CHECKLISTS)) t += QuickTile("چک‌لیست‌ها", Icons.Rounded.FactCheck, HseColors.Purple, HseDestination.CHECKLISTS)
-    t += QuickTile("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.WarningOrange, HseDestination.INSTRUCTIONS)
-    if (vm.hasPermission(Permission.VIEW_DOCS)) t += QuickTile("کنترل اسناد", Icons.Rounded.Folder, HseColors.Teal, HseDestination.DOCUMENTS)
-    if (vm.hasPermission(Permission.VIEW_REPORTS)) t += QuickTile("گزارش‌ها", Icons.Rounded.BarChart, HseColors.SafetyGreen, HseDestination.REPORTS)
-    return t
+// ---------------------------------------------------------------- کارت‌های آماری
+
+@Composable
+private fun StatsGrid(stats: DashboardStats, onOpen: (String) -> Unit) {
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox(
+                icon = Icons.Rounded.Description, color = HseColors.SkyBlue,
+                value = stats.instructions, label = "دستورالعمل‌های کاری",
+                trend = stats.instructionsTrend, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.INSTRUCTIONS) }
+            StatBox(
+                icon = Icons.Rounded.Check, color = HseColors.BrightGreen,
+                value = stats.checklistsCompleted, label = "چک‌لیست‌های تکمیل‌شده",
+                trend = stats.checklistsTrend, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.CHECKLISTS) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox(
+                icon = Icons.Rounded.Folder, color = HseColors.Violet,
+                value = stats.docsTotal, label = "اسناد و مدارک",
+                trend = stats.docsTrend, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.DOCUMENTS) }
+            StatBox(
+                icon = Icons.Rounded.Warning, color = HseColors.RedBright,
+                value = stats.incidents, label = "گزارش‌های حادثه",
+                trend = stats.incidentsTrend, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.HSE) }
+        }
+    }
 }
 
 @Composable
-private fun QuickTile(tile: QuickTile, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun StatBox(
+    icon: ImageVector, color: Color, value: Int, label: String, trend: Int?,
+    modifier: Modifier = Modifier, onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, Color(0xFFEDF2F7))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    JalaliDate.toFa(value),
+                    color = HseColors.DarkBlue, fontSize = 25.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = Vazirmatn, lineHeight = 29.sp
+                )
+                Text(
+                    label, color = HseColors.DarkBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = Vazirmatn, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                if (trend != null) {
+                    val up = trend >= 0
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (up) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
+                            null,
+                            tint = if (up) HseColors.BrightGreen else HseColors.RedBright,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "${JalaliDate.toFa(if (trend > 0) "+$trend" else "$trend")}٪",
+                            color = if (up) HseColors.BrightGreen else HseColors.RedBright,
+                            fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                        )
+                    }
+                } else {
+                    Text(
+                        "—", color = HseColors.TextSecondary, fontSize = 11.sp,
+                        fontFamily = Vazirmatn, fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.size(46.dp).clip(CircleShape).background(color),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- دسترسی سریع
+
+private data class QuickItem(
+    val label: String, val icon: ImageVector, val color: Color, val route: String,
+    val permissions: List<Permission> = emptyList()
+)
+
+@Composable
+private fun QuickAccessGrid(vm: DashboardViewModel, onOpen: (String) -> Unit) {
+    val all = listOf(
+        QuickItem("پدافند غیرعامل", Icons.Rounded.GppGood, HseColors.SkyBlue, HseDestination.DEFENSE, listOf(Permission.VIEW_DEFENSE)),
+        QuickItem("آتش‌نشانی", Icons.Rounded.FireExtinguisher, HseColors.RedBright, HseDestination.FIRE, listOf(Permission.VIEW_FIRE)),
+        QuickItem("بهداری", Icons.Rounded.MedicalServices, HseColors.RedBright, HseDestination.MEDICAL, listOf(Permission.VIEW_MEDICAL)),
+        QuickItem("HSE گزارش‌ها", Icons.Rounded.HealthAndSafety, HseColors.SafetyGreen, HseDestination.HSE, listOf(Permission.VIEW_HSE)),
+        QuickItem("گزارش‌ها", Icons.Rounded.BarChart, HseColors.BrightGreen, HseDestination.REPORTS, listOf(Permission.VIEW_REPORTS)),
+        QuickItem("کنترل اسناد", Icons.Rounded.Folder, HseColors.TealBright, HseDestination.DOCUMENTS, listOf(Permission.VIEW_DOCS)),
+        QuickItem("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.Amber, HseDestination.INSTRUCTIONS),
+        QuickItem("چک‌لیست‌ها", Icons.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS))
+    )
+    val items = all.filter { item ->
+        item.permissions.isEmpty() || item.permissions.any { vm.hasPermission(it) }
+    }
+
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        items.chunked(4).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { item ->
+                    QuickTile(item, Modifier.weight(1f)) { onOpen(item.route) }
+                }
+                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(item: QuickItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(
         modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, Color(0xFFEDF2F7))
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 18.dp).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp, horizontal = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(tile.color.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(tile.icon, null, tint = tile.color, modifier = Modifier.size(28.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(tile.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Icon(item.icon, null, tint = item.color, modifier = Modifier.size(34.dp))
+            Spacer(Modifier.height(7.dp))
+            Text(
+                item.label, color = HseColors.DarkBlue, fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold, fontFamily = Vazirmatn,
+                textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 2
+            )
         }
     }
+}
+
+// ---------------------------------------------------------------- آخرین فعالیت‌ها
+
+@Composable
+private fun RecentActivities(logs: List<ActivityLogEntity>, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, Color(0xFFEDF2F7))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Schedule, null, tint = HseColors.DarkBlue, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "آخرین فعالیت‌ها", color = HseColors.DarkBlue, fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            if (logs.isEmpty()) {
+                Text(
+                    "هنوز فعالیتی ثبت نشده است. پس از ثبت گزارش، تکمیل چک‌لیست یا انتشار دستورالعمل، آخرین رویدادها اینجا نمایش داده می‌شود.",
+                    color = HseColors.TextSecondary, fontSize = 12.sp, fontFamily = Vazirmatn,
+                    lineHeight = 20.sp, modifier = Modifier.padding(vertical = 10.dp)
+                )
+            } else {
+                val visible = logs.take(4)
+                visible.forEachIndexed { index, log ->
+                    ActivityRow(log)
+                    if (index < visible.size - 1) {
+                        HorizontalDivider(color = Color(0xFFEEF2F6), thickness = 1.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(log: ActivityLogEntity) {
+    val (icon, color) = activityStyle(log.action)
+    val title = if (log.userName.isNotBlank() && log.userName != "سامانه" && !log.action.contains(log.userName))
+        "${log.action} توسط ${log.userName}" else log.action
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(color),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title, color = HseColors.DarkBlue, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            fontFamily = Vazirmatn, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            JalaliDate.relative(log.timestamp), color = HseColors.TextSecondary,
+            fontSize = 10.5.sp, fontFamily = Vazirmatn, maxLines = 1
+        )
+    }
+}
+
+private fun activityStyle(action: String): Pair<ImageVector, Color> = when {
+    action.contains("گزارش") -> Icons.Rounded.HealthAndSafety to HseColors.SafetyGreen
+    action.contains("دستورالعمل") -> Icons.Rounded.Description to HseColors.SkyBlue
+    action.contains("چک‌لیست") || action.contains("چک لیست") -> Icons.Rounded.Assignment to HseColors.BrightGreen
+    action.contains("سند") -> Icons.Rounded.Folder to HseColors.TealBright
+    action.contains("آتش") || action.contains("تجهیز") -> Icons.Rounded.FireExtinguisher to HseColors.RedBright
+    action.contains("بهداری") -> Icons.Rounded.MedicalServices to HseColors.RedBright
+    action.contains("پدافند") -> Icons.Rounded.GppGood to HseColors.SkyBlue
+    action.contains("رمز") || action.contains("کاربر") || action.contains("نقش") -> Icons.Rounded.Person to HseColors.Violet
+    action.contains("ورود") || action.contains("خروج") -> Icons.Rounded.Login to HseColors.SkyBlue
+    else -> Icons.Rounded.Notifications to HseColors.OrgBlue
 }
