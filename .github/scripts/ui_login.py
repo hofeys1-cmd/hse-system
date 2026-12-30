@@ -150,6 +150,13 @@ def main():
     with open("screenshot-dashboard.png", "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     print("dashboard screenshot saved")
+
+    # اسکرول به پایین داشبورد: دسترسی سریع و آخرین فعالیت‌ها
+    sh("adb", "shell", "input", "swipe", "540", "1900", "540", "700", "400")
+    time.sleep(2.0)
+    with open("screenshot-dashboard-bottom.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    print("dashboard bottom screenshot saved")
     return 0
 
 
