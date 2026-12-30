@@ -26,3 +26,6 @@ python3 .github/scripts/ui_login.py || true
 
 echo "== Logcat errors =="
 adb logcat -d -t 400 *:E | grep -i "ir.hse.system\|AndroidRuntime" || true
+
+echo "== Logcat warnings (sync/app) =="
+adb logcat -d -t 1500 *:W | grep -iE "SyncEngine|ir.hse.system|PERMISSION_DENIED|UNAUTHENTICATED" | tail -40 || true

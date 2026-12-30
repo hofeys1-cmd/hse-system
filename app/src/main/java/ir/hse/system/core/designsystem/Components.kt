@@ -73,7 +73,7 @@ fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
             .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        Text(text, color = color, style = MaterialTheme.typography.labelMedium)
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
     }
 }
 

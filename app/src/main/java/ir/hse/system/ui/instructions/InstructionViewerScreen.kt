@@ -224,7 +224,7 @@ private fun ViewerMetaCard(
                         fontSize = 11.sp, color = HseColors.TextSecondary, fontFamily = Vazirmatn
                     )
                 }
-                StatusChip(status.fa, chipColor)
+                StatusChip(if (approved) "تأیید شده" else status.fa, chipColor)
             }
 
             if (approved) {

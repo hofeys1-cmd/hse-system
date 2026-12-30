@@ -2,6 +2,7 @@ package ir.hse.system.ui.instructions
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -62,6 +63,8 @@ fun InstructionsScreen(onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf<InstructionEntity?>(null) }
 
     val viewing = viewingId?.let { id -> instructions.firstOrNull { it.id == id } }
+
+    BackHandler(enabled = viewingId != null) { viewingId = null }
 
     LaunchedEffect(viewingId) {
         val ins = instructions.firstOrNull { it.id == viewingId }
@@ -258,7 +261,7 @@ private fun InstructionCard(ins: InstructionEntity, onOpen: () -> Unit) {
             else -> Icons.Rounded.EditNote
         },
         iconColor = color,
-        trailing = { StatusChip(if (approved) "تأیید و منتشر شده" else status.fa, color) },
+        trailing = { StatusChip(if (approved) "تأیید شده" else status.fa, color) },
         onClick = onOpen
     )
 }

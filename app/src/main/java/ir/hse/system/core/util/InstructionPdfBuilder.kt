@@ -266,7 +266,8 @@ object InstructionPdfBuilder {
 
         private fun drawCaption(text: String, top: Float): Float {
             val full = PAGE_W - 2 * MARGIN
-            return drawFitted(text, tp(bold = true, size = 10.5f, color = DARK), MARGIN, top, full, 18f, Layout.Alignment.ALIGN_CENTER)
+            val h = drawFitted(text, tp(bold = true, size = 10.5f, color = DARK), MARGIN, top, full, 18f, Layout.Alignment.ALIGN_CENTER)
+            return top + h
         }
 
         // ---------- صفحه اول ----------

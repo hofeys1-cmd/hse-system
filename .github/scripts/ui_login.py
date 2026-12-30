@@ -223,9 +223,16 @@ def run_instructions_flow():
     time.sleep(2.0)
     save_shot("screenshot-instruction-approved-seal.png")
 
-    # بازگشت به لیست دستورالعمل‌ها
-    sh("adb", "shell", "input", "keyevent", "4")
-    time.sleep(2.0)
+    # بازگشت به لیست دستورالعمل‌ها با دکمه بازگشت نوار بالا
+    xml = dump()
+    back_btn = find_clickable_text(xml, "بازگشت")
+    if back_btn is not None:
+        tap(back_btn, pause=2.0)
+    else:
+        sh("adb", "shell", "input", "keyevent", "4")
+        time.sleep(2.0)
+    xml = dump()
+    print("LIST SCREEN TITLE/SAMPLE:", "دستورالعمل‌ها" in xml, "INS-HSE-01" in xml)
     save_shot("screenshot-instructions-list.png")
     print("INSTRUCTIONS FLOW DONE")
 
