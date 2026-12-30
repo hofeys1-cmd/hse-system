@@ -33,6 +33,7 @@ import ir.hse.system.core.data.db.ActivityLogEntity
 import ir.hse.system.core.data.db.UserEntity
 import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.data.model.Role
+import ir.hse.system.core.data.model.RolePermissions
 import ir.hse.system.core.designsystem.*
 import ir.hse.system.core.util.JalaliDate
 import ir.hse.system.ui.navigation.HseDestination
@@ -47,6 +48,9 @@ fun DashboardScreen(
     val stats by vm.stats.collectAsState()
     val sync by vm.syncState.collectAsState()
     val unread by vm.unreadNotifications.collectAsState()
+    val permissions = remember(user) {
+        user?.let { RolePermissions.of(Role.from(it.role)) } ?: emptySet()
+    }
 
     Column(
         modifier = Modifier
@@ -88,7 +92,7 @@ fun DashboardScreen(
             )
             Spacer(Modifier.height(10.dp))
 
-            QuickAccessGrid(vm, onOpen)
+            QuickAccessGrid(permissions, onOpen)
 
             Spacer(Modifier.height(18.dp))
 
@@ -355,7 +359,7 @@ private data class QuickItem(
 )
 
 @Composable
-private fun QuickAccessGrid(vm: DashboardViewModel, onOpen: (String) -> Unit) {
+private fun QuickAccessGrid(permissions: Set<Permission>, onOpen: (String) -> Unit) {
     val all = listOf(
         QuickItem("پدافند غیرعامل", Icons.Rounded.GppGood, HseColors.SkyBlue, HseDestination.DEFENSE, listOf(Permission.VIEW_DEFENSE)),
         QuickItem("آتش‌نشانی", Icons.Rounded.FireExtinguisher, HseColors.RedBright, HseDestination.FIRE, listOf(Permission.VIEW_FIRE)),
@@ -367,7 +371,7 @@ private fun QuickAccessGrid(vm: DashboardViewModel, onOpen: (String) -> Unit) {
         QuickItem("چک‌لیست‌ها", Icons.AutoMirrored.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS))
     )
     val items = all.filter { item ->
-        item.permissions.isEmpty() || item.permissions.any { vm.hasPermission(it) }
+        item.permissions.isEmpty() || item.permissions.any { it in permissions }
     }
 
     Column(
