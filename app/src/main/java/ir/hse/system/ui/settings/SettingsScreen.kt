@@ -25,6 +25,7 @@ import androidx.biometric.BiometricPrompt
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.designsystem.*
 import ir.hse.system.core.util.JalaliDate
+import ir.hse.system.core.util.PersianText
 import ir.hse.system.ui.common.SectionScaffold
 import ir.hse.system.ui.common.appContainer
 import ir.hse.system.ui.hse.InfoRow
@@ -52,6 +53,13 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
     var profileMessage by remember { mutableStateOf("") }
     var backupMessage by remember { mutableStateOf("") }
     var backups by remember { mutableStateOf<List<File>>(emptyList()) }
+    val appVersion = remember {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)
+            "${info.versionName ?: ""} (${PersianText.fa(code.toInt())})"
+        }.getOrDefault("")
+    }
 
     LaunchedEffect(lastBackup) { backups = container.backup.listBackups() }
 
@@ -103,6 +111,7 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                         InfoRow("آخرین ورود", JalaliDate.dateTime(user!!.lastLoginAt))
                     }
                     user?.phone?.takeIf { it.isNotBlank() }?.let { InfoRow("موبایل", it) }
+                    if (appVersion.isNotBlank()) InfoRow("نسخه برنامه", PersianText.digits(appVersion))
                 }
             }
 

@@ -133,7 +133,7 @@ def tap_back():
 
 
 def run_instructions_flow():
-    """قالب رسمی PDF → دستورالعمل در انتظار تأیید → نمایش PDF → تأیید مدیر → مهر تأیید سبز"""
+    """قالب رسمی PDF → دستورالعمل تأییدشده (مهر سبز) → دستورالعمل در انتظار تأیید (بدون تأیید خودکار)"""
     xml = dump()
     tile = None
     for key in ("دستورالعمل‌ها", "دستورالعمل ها", "دستورالعمل"):
@@ -168,6 +168,34 @@ def run_instructions_flow():
         tap_back()
         xml = dump()
 
+    # ۲) باز کردن دستورالعمل تأییدشده و بررسی مهر سبز روی صفحه اول
+    def find_approved(x):
+        for n, agg in find_clickables(x, "تأیید شده"):
+            if "INS-" in agg:
+                return n
+        return None
+
+    approved = find_approved(xml)
+    if approved is None:
+        sh("adb", "shell", "input", "swipe", "540", "1700", "540", "1100", "500")
+        time.sleep(1.5)
+        xml = dump()
+        approved = find_approved(xml)
+    if approved is None:
+        print("INSTRUCTIONS: approved card not found")
+    else:
+        tap(approved, pause=2.0)
+        xml = wait_for(lambda x: "دارای مهر تأیید سبز" in x, 8, 1.5, "approved state")
+        xml = wait_for(pdf_ready, 15, 2.0, "approved pdf rendered")
+        time.sleep(1.0)
+        save_shot("screenshot-instruction-approved.png")
+        sh("adb", "shell", "input", "swipe", "540", "1750", "540", "1050", "450")
+        time.sleep(2.0)
+        save_shot("screenshot-instruction-approved-seal.png")
+        tap_back()
+        xml = dump()
+
+    # ۳) باز کردن دستورالعمل در انتظار تأیید (فقط بررسی و اسکرین‌شات؛ بدون تأیید خودکار)
     def find_pending(x):
         for n, agg in find_clickables(x, "در انتظار تأیید"):
             if "INS-" in agg:
@@ -182,93 +210,25 @@ def run_instructions_flow():
         xml = dump()
         pending = find_pending(xml)
         tries += 1
-
     if pending is None:
-        print("INSTRUCTIONS: no pending instruction found; opening approved one")
-        approved = None
-
-        def find_approved(x):
-            for n, agg in find_clickables(x, "تأیید شده"):
-                if "INS-" in agg:
-                    return n
-            return None
-
-        approved = find_approved(xml)
-        for _ in range(6):
-            if approved is not None:
-                break
-            sh("adb", "shell", "input", "swipe", "540", "1100", "540", "1700", "500")
-            time.sleep(1.5)
-            xml = dump()
-            approved = find_approved(xml)
-        if approved is None:
-            print("INSTRUCTIONS: approved card not found either")
-            return
-        tap(approved, pause=2.0)
-        xml = wait_for(pdf_ready, 15, 2.0, "approved pdf rendered")
-        time.sleep(1.0)
-        save_shot("screenshot-instruction-approved.png")
-        sh("adb", "shell", "input", "swipe", "540", "1750", "540", "1050", "450")
-        time.sleep(2.0)
-        save_shot("screenshot-instruction-approved-seal.png")
-        tap_back()
-        save_shot("screenshot-instructions-list.png")
-        print("INSTRUCTIONS FLOW DONE (approved only)")
+        print("INSTRUCTIONS: pending card not found")
         return
-
     tap(pending, pause=2.0)
     xml = wait_for(pdf_ready, 15, 2.0, "pending pdf rendered")
     time.sleep(1.0)
     save_shot("screenshot-instruction-pending.png")
+    approve_btn = None
+    for n, agg in find_clickables(xml, "تأیید و انتشار"):
+        if "درج مهر" in agg:
+            approve_btn = n
+            break
+    print("APPROVE BUTTON VISIBLE:", approve_btn is not None)
 
     # اسکرول در PDF پیش‌نویس برای بررسی صفحات داخلی (سربرگ، وضعیت ویرایش، فهرست)
     for i in range(1, 4):
         sh("adb", "shell", "input", "swipe", "540", "1750", "540", "950", "600")
         time.sleep(2.0)
         save_shot(f"screenshot-instruction-inner{i}.png")
-    xml = dump()
-
-    approve = None
-    for n, agg in find_clickables(xml, "تأیید و انتشار"):
-        if "درج مهر" in agg:
-            approve = n
-            break
-    if approve is None:
-        print("INSTRUCTIONS: approve button not found")
-        return
-    tap(approve, pause=1.5)
-    xml = wait_for(lambda x: "تأیید و انتشار دستورالعمل" in x, 5, 1.2, "approve confirm dialog")
-
-    confirm = None
-    try:
-        root = ET.fromstring(xml.strip())
-        for n in root.iter("node"):
-            if n.get("clickable") == "true":
-                agg = "".join((d.get("text") or "") for d in n.iter("node")).strip()
-                if agg == "تأیید و انتشار":
-                    confirm = n
-    except Exception:
-        pass
-    if confirm is None:
-        print("INSTRUCTIONS: confirm button not found")
-        return
-    tap(confirm, pause=2.5)
-
-    wait_for(lambda x: "دارای مهر تأیید سبز" in x, 10, 2.0, "approved state")
-    time.sleep(3.0)
-    xml = wait_for(pdf_ready, 15, 2.0, "approved pdf rendered")
-    time.sleep(1.0)
-    save_shot("screenshot-instruction-approved.png")
-
-    # اسکرول داخل PDF تا پایین صفحه اول و مهر تأیید سبز نمایان شود
-    sh("adb", "shell", "input", "swipe", "540", "1750", "540", "1050", "450")
-    time.sleep(2.0)
-    save_shot("screenshot-instruction-approved-seal.png")
-
-    tap_back()
-    xml = dump()
-    print("LIST SCREEN TITLE/SAMPLE:", "دستورالعمل‌ها" in xml)
-    save_shot("screenshot-instructions-list.png")
     print("INSTRUCTIONS FLOW DONE")
 
 
