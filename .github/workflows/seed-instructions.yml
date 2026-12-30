@@ -1,0 +1,26 @@
+name: Seed Instruction Library to Cloud
+
+# کتابخانه ۱۲ دستورالعمل استاندارد را با وضعیت «در انتظار تأیید مدیر» در Firestore ثبت می‌کند.
+# فقط دستورالعمل‌هایی که کدشان از قبل در سرور نیست اضافه می‌شوند و هیچ تأییدی به‌صورت خودکار انجام نمی‌شود.
+on:
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Seed instructions (pending manager approval)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          HSE_ADMIN_PASSWORD: ${{ secrets.HSE_ADMIN_PASSWORD }}
+        run: python .github/scripts/seed_instructions.py

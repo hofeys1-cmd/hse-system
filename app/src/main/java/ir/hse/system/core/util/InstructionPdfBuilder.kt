@@ -1,8 +1,11 @@
 package ir.hse.system.core.util
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -15,35 +18,75 @@ import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import ir.hse.system.R
 import ir.hse.system.core.data.db.InstructionEntity
-import ir.hse.system.core.data.model.InstructionStatus
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * سازنده خروجی PDF دستورالعمل‌ها مطابق «قالب مدرک» سازمان:
- * سربرگ جدول کنترل مدارک در همه صفحات، مشخصات مدرک، تاریخچه بازنگری، بیانیه کنترل مدارک،
- * فهرست مطالب، هفت بخش اصلی، پاصفحه «صفحه: X از Y» و مهر تأیید سبز روی صفحه اول برای دستورالعمل تأییدشده.
+ * سازنده خروجی PDF دستورالعمل‌ها مطابق «قالب مدرک» سازمان (فایل Word مصوب):
+ * کادر دولخت دور همه صفحات، لوگوی MISCO در سربرگ سه‌ستونی (لوگو، عنوان، شماره/ویرایش/تاریخ ویرایش)،
+ * صفحه اول با لوگوی بزرگ و جدول مشخصات ۵ ستونه و کادر «مهر مدیریت کیفیت»،
+ * صفحه «وضعیت ویرایش» با جدول ۲۰ ردیفی، صفحه فهرست (بخش‌ها، جداول و اشکال)،
+ * هفت بخش اصلی، پاصفحه «صفحه: X از Y» و مهر تأیید سبز روی صفحه اول برای دستورالعمل تأییدشده.
  * خروجی فقط در حافظه خصوصی برنامه ذخیره می‌شود و هیچ مسیر دانلود یا اشتراک‌گذاری ندارد.
  */
 object InstructionPdfBuilder {
 
     private const val PAGE_W = 595
     private const val PAGE_H = 842
-    private const val MARGIN = 34f
-    private const val CONTENT_TOP = 78f
-    private const val CONTENT_BOTTOM = 790f
+    private const val PAGE_WF = 595f
+    private const val PAGE_HF = 842f
 
-    private val RED = Color.rgb(0xCE, 0x00, 0x00)
+    // کادر دولخت صفحه
+    private const val BORDER_L = 31.5f
+    private const val BORDER_R = 563.5f
+    private const val BORDER_T = 27f
+    private const val BORDER_B = 820.5f
+
+    // محدوده محتوای صفحات (پایین‌تر از سربرگ جدولی)
+    private const val CONTENT_L = 36f
+    private const val CONTENT_R = 559f
+    private const val CONTENT_W = CONTENT_R - CONTENT_L
+    private const val CONTENT_TOP = 99f
+    private const val CONTENT_BOTTOM = 785f
+
     private val DARK = Color.rgb(0x33, 0x33, 0x33)
+    private val BORDER = Color.rgb(0x3A, 0x3A, 0x3A)
     private val GRAY = Color.rgb(0x66, 0x66, 0x66)
-    private val LINE = Color.rgb(0x9A, 0x9A, 0x9A)
-    private val HEAD_BG = Color.rgb(0xF2, 0xF2, 0xF2)
+    private val HEADER_BG = Color.rgb(0x33, 0x33, 0x33)
+    private val WATERMARK_COLOR = Color.rgb(0xE1, 0xE1, 0xE1)
     private val GREEN = Color.rgb(0x15, 0x80, 0x3D)
+
+    // سربرگ سه‌ستونی (عرض‌ها بر پایه قالب Word: 3566 / 3309 / 3823 twip)
+    private const val HDR_TOP = 27f
+    private const val HDR_H = 56f
+    private const val HDR_W = 534.9f
+    private val HDR_COLS = floatArrayOf(178.3f, 165.45f, 191.15f) // راست به چپ: لوگو، عنوان، مشخصات
+
+    // جدول مشخصات صفحه اول (1963 / 2156 / 1887 / 2198 / 1879 twip)
+    private val COVER_COLS = floatArrayOf(98.15f, 107.8f, 94.35f, 109.9f, 93.95f)
+    private const val COVER_ROW_H = 22f
+    private const val COVER_VAL_H = 26f
+
+    // کادر کنترل مدارک و مهر مدیریت کیفیت (8107 / 1966 twip)
+    private const val CONTROL_TOP = 592f
+    private const val CONTROL_H = 113.4f
+    private const val CONTROL_TEXT_W = 405.35f
+    private const val CONTROL_STAMP_W = 98.3f
+    private const val CONTROL_TOTAL_W = CONTROL_TEXT_W + CONTROL_STAMP_W
+
+    // جدول وضعیت ویرایش (1586 / 1548 / 6094 twip)
+    private val REV_COLS = floatArrayOf(79.3f, 77.4f, 304.7f) // راست به چپ: شماره، تاریخ، شرح ویرایش
+    private const val REV_TOTAL_W = 461.4f
+    private const val REV_HEADER_H = 23.2f
+    private const val REV_ROW_H = 24.1f
+    private const val REV_DATA_ROWS = 20
 
     private const val CONTROL_TEXT =
         "این مدرک تحت پوشش کنترل مدارک نظام مدیریت یکپارچه این شرکت می‌باشد. کپی و یا تکثیر آن به هر طریق " +
             "و توسط هر فرد درون و برون سازمانی مجاز نبوده و منوط به اخذ مجوز از شرکت مذکور می‌باشد. " +
             "در موارد استناد به این مدرک توجه شود که آخرین ویرایش دارای ارزش بوده و نسخه‌های قدیمی از درجه اعتبار خارج است."
+
+    private const val DRAFT_WATERMARK = "پیش‌نویس اولیه"
 
     private data class Section(val key: String, val num: String, val title: String, val content: String)
 
@@ -61,6 +104,8 @@ object InstructionPdfBuilder {
     private class Writer(
         private val fonts: Fonts,
         private val ins: InstructionEntity,
+        private val logoLarge: Bitmap?,
+        private val logoSmall: Bitmap?,
         private val tocPages: Map<String, Int>,
         private val totalPages: Int,
         private val recordPages: Boolean
@@ -75,17 +120,27 @@ object InstructionPdfBuilder {
         private lateinit var canvas: Canvas
         private var y = CONTENT_TOP
 
-        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 0.7f; color = LINE
+        private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 0.6f; color = BORDER
         }
-        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 0.5f; color = Color.rgb(0xCC, 0xCC, 0xCC)
+        private val thinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 0.45f; color = BORDER
         }
-        private val fillHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL; color = HEAD_BG
+        private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 0.9f; color = BORDER
         }
-        private val redFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL; color = RED
+        private val headerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL; color = HEADER_BG
+        }
+        private val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL; color = Color.WHITE
+        }
+        private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.rgb(0x50, 0x50, 0x50)
+            strokeWidth = 0.9f
+            pathEffect = DashPathEffect(floatArrayOf(1.1f, 3.0f), 0f)
         }
 
         private val sections: List<Section> by lazy {
@@ -119,11 +174,16 @@ object InstructionPdfBuilder {
                 this.alpha = alpha
             }
 
-        private fun startPage() {
+        // ------------------------------------------------------------ چرخه صفحه
+
+        private fun startPage(cover: Boolean) {
             pageNumber++
             page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, pageNumber).create())
             canvas = page.canvas
-            drawHeader()
+            canvas.drawColor(Color.WHITE)
+            if (!ins.isApproved) drawWatermark()
+            drawPageBorder()
+            if (!cover) drawHeader()
             y = CONTENT_TOP
         }
 
@@ -133,14 +193,16 @@ object InstructionPdfBuilder {
             pageCount = pageNumber
         }
 
-        private fun newPage() {
+        private fun newPage(cover: Boolean = false) {
             finishPage()
-            startPage()
+            startPage(cover)
         }
 
         fun render(): PdfDocument {
-            startPage()
+            startPage(cover = true)
             drawCover()
+            newPage()
+            drawRevisionPage()
             newPage()
             drawToc()
             newPage()
@@ -149,67 +211,32 @@ object InstructionPdfBuilder {
             return doc
         }
 
-        // ---------- سربرگ و پاصفحه ----------
+        // ------------------------------------------------------------ ابزار چیدمان
 
-        private fun statusLabel(): String = when (InstructionStatus.from(ins.approvalStatus)) {
-            InstructionStatus.APPROVED -> "منتشرشده"
-            InstructionStatus.PENDING -> "در انتظار تأیید"
-            InstructionStatus.DRAFT -> "پیش‌نویس"
-        }
-
-        private fun drawHeader() {
-            val cols = listOf(
-                Triple("عنوان مدرک", PersianText.normalize(ins.title), 0.36f),
-                Triple("شماره مدرک", PersianText.normalize(ins.code), 0.16f),
-                Triple("شماره ویرایش", PersianText.normalize(ins.docVersion), 0.13f),
-                Triple("وضعیت", statusLabel(), 0.14f),
-                Triple("تاریخ انتشار", if (ins.isApproved) JalaliDate.numeric(ins.approvedAt) else "—", 0.21f)
-            )
-            val total = PAGE_W - 2 * MARGIN
-            var xRight = PAGE_W - MARGIN
-            val top = 20f
-            val h = 32f
-            cols.forEach { (label, value, weight) ->
-                val w = total * weight
-                val left = xRight - w
-                canvas.drawRect(left, top, xRight, top + h, fillHeadPaint)
-                canvas.drawRect(left, top, xRight, top + h, borderPaint)
-                drawFitted(label, tpMedium(6.5f, GRAY), left + 3f, top + 2.5f, w - 6f, 9f, Layout.Alignment.ALIGN_CENTER)
-                drawFitted(value, tp(bold = true, size = 7.8f, color = DARK), left + 3f, top + 11.5f, w - 6f, h - 14f, Layout.Alignment.ALIGN_CENTER, maxLines = 2)
-                xRight = left
-            }
-        }
-
-        private fun drawFooter() {
-            canvas.drawLine(MARGIN, 800f, PAGE_W - MARGIN, 800f, linePaint)
-            val noteW = PAGE_W - 2 * MARGIN - 100f
-            drawFitted(
-                "کنترل مدارک — تکثیر یا کپی این مدرک بدون مجوز ممنوع است.",
-                tp(size = 7f, color = GRAY), MARGIN, 806f, noteW, 18f, Layout.Alignment.ALIGN_NORMAL
-            )
-            val pageText = if (totalPages > 0) {
-                "صفحه: ${PersianText.fa(pageNumber)} از ${PersianText.fa(totalPages)}"
-            } else {
-                "صفحه: ${PersianText.fa(pageNumber)}"
-            }
-            drawFitted(pageText, tpMedium(8f, DARK), MARGIN, 805f, 92f, 18f, Layout.Alignment.ALIGN_CENTER)
-        }
-
-        // ---------- ابزارهای چیدمان متن ----------
-
-        private fun drawLayout(
-            text: String, paint: TextPaint, xRight: Float, startY: Float, width: Float,
-            spacing: Float = 1.45f, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
-        ): Float {
-            if (text.isEmpty()) return startY
-            val st = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+        private fun buildStatic(
+            text: String, paint: TextPaint, width: Int,
+            align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+            spacing: Float = 1.3f, maxLines: Int = Int.MAX_VALUE
+        ): StaticLayout {
+            val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
                 .setAlignment(align)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setLineSpacing(0f, spacing)
                 .setIncludePad(false)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-                .build()
+            if (maxLines != Int.MAX_VALUE) {
+                builder.setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
+            }
+            return builder.build()
+        }
+
+        private fun drawLayout(
+            text: String, paint: TextPaint, xRight: Float, startY: Float, width: Float,
+            spacing: Float = 1.5f, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
+        ): Float {
+            if (text.isEmpty()) return startY
+            val st = buildStatic(text, paint, width.toInt().coerceAtLeast(1), align, spacing)
             if (st.lineCount == 0) return startY
             var line = 0
             var curY = startY
@@ -246,15 +273,7 @@ object InstructionPdfBuilder {
             align: Layout.Alignment = Layout.Alignment.ALIGN_CENTER,
             spacing: Float = 1.25f, maxLines: Int = Int.MAX_VALUE
         ): Float {
-            val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
-                .setAlignment(align)
-                .setTextDirection(TextDirectionHeuristics.RTL)
-                .setLineSpacing(0f, spacing)
-                .setIncludePad(false)
-            if (maxLines != Int.MAX_VALUE) {
-                builder.setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
-            }
-            val st = builder.build()
+            val st = buildStatic(text, paint, width.toInt().coerceAtLeast(1), align, spacing, maxLines)
             val ty = top + ((height - st.height) / 2f).coerceAtLeast(0f)
             canvas.save()
             canvas.clipRect(left, top, left + width, top + height)
@@ -264,56 +283,124 @@ object InstructionPdfBuilder {
             return st.height.toFloat()
         }
 
-        private fun drawCaption(text: String, top: Float): Float {
-            val full = PAGE_W - 2 * MARGIN
-            val h = drawFitted(text, tp(bold = true, size = 10.5f, color = DARK), MARGIN, top, full, 18f, Layout.Alignment.ALIGN_CENTER)
-            return top + h
+        // ------------------------------------------------------------ اجزای قالب
+
+        private fun drawPageBorder() {
+            canvas.drawRect(BORDER_L, BORDER_T, BORDER_R, BORDER_B, outerPaint)
+            val g = 2.2f
+            canvas.drawRect(BORDER_L + g, BORDER_T + g, BORDER_R - g, BORDER_B - g, inkPaint)
         }
 
-        // ---------- صفحه اول ----------
+        private fun drawWatermark() {
+            val paint = tp(bold = true, size = 58f, color = WATERMARK_COLOR)
+            val st = buildStatic(DRAFT_WATERMARK, paint, 640, Layout.Alignment.ALIGN_CENTER, 1.0f, maxLines = 1)
+            canvas.save()
+            canvas.rotate(-32f, PAGE_WF / 2f, PAGE_HF / 2f)
+            canvas.translate(PAGE_WF / 2f - 320f, PAGE_HF / 2f - st.height / 2f)
+            st.draw(canvas)
+            canvas.restore()
+        }
+
+        private fun drawDoubleRect(left: Float, top: Float, right: Float, bottom: Float) {
+            canvas.drawRect(left, top, right, bottom, outerPaint)
+            val g = 2.0f
+            canvas.drawRect(left + g, top + g, right - g, bottom - g, inkPaint)
+        }
+
+        private fun drawFooter() {
+            val text = if (totalPages > 0) {
+                "صفحه: ${PersianText.fa(pageNumber)} از ${PersianText.fa(totalPages)}"
+            } else {
+                "صفحه: ${PersianText.fa(pageNumber)}"
+            }
+            drawFitted(
+                text, tpMedium(8.5f, DARK), BORDER_L, 792f, BORDER_R - BORDER_L, 16f, Layout.Alignment.ALIGN_CENTER
+            )
+        }
+
+        /** سربرگ سه‌ستونی همه صفحات جز صفحه اول: لوگو (راست)، عنوان (وسط)، مشخصات (چپ) */
+        private fun drawHeader() {
+            val left = (PAGE_WF - HDR_W) / 2f
+            val right = left + HDR_W
+            val top = HDR_TOP
+            val bottom = top + HDR_H
+            val logoLeft = right - HDR_COLS[0]
+            val titleLeft = logoLeft - HDR_COLS[1]
+
+            canvas.drawRect(left, top, right, bottom, whiteFill)
+
+            logoSmall?.let { bmp ->
+                val w = 164.65f
+                val h = 52.3f
+                val l = logoLeft + (HDR_COLS[0] - w) / 2f
+                val t = top + (HDR_H - h) / 2f
+                canvas.drawBitmap(bmp, null, RectF(l, t, l + w, t + h), imagePaint)
+            }
+
+            val title = PersianText.normalize(ins.title)
+            drawHeaderTitle(title, titleLeft + 4f, top + 3f, HDR_COLS[1] - 8f, HDR_H - 6f)
+
+            val meta = listOf(
+                "شماره مدرک: ${PersianText.normalize(ins.code)}",
+                "شماره ویرایش مدرک: ${PersianText.normalize(ins.docVersion)}",
+                "تاریخ ویرایش مدرک: ${JalaliDate.numeric(ins.updatedAt)}"
+            ).joinToString("\n")
+            val metaSt = buildStatic(
+                meta, tp(size = 8.3f, color = DARK), (HDR_COLS[2] - 14f).toInt(), Layout.Alignment.ALIGN_NORMAL, 1.32f
+            )
+            canvas.save()
+            canvas.translate(titleLeft + 7f, top + ((HDR_H - metaSt.height) / 2f).coerceAtLeast(2f))
+            metaSt.draw(canvas)
+            canvas.restore()
+
+            drawDoubleRect(left, top, right, bottom)
+            canvas.drawLine(logoLeft, top, logoLeft, bottom, inkPaint)
+            canvas.drawLine(titleLeft, top, titleLeft, bottom, inkPaint)
+        }
+
+        private fun drawHeaderTitle(text: String, left: Float, top: Float, width: Float, height: Float) {
+            val sizes = floatArrayOf(12.5f, 12f, 11.5f, 11f, 10.5f, 10f, 9.5f, 9f, 8.5f)
+            for (size in sizes) {
+                val st = buildStatic(text, tp(bold = true, size = size, color = DARK), width.toInt(), Layout.Alignment.ALIGN_CENTER, 1.2f, maxLines = 2)
+                if (st.height <= height) {
+                    canvas.save()
+                    canvas.translate(left, top + (height - st.height) / 2f)
+                    st.draw(canvas)
+                    canvas.restore()
+                    return
+                }
+            }
+            drawFitted(text, tp(bold = true, size = 8.5f, color = DARK), left, top, width, height, Layout.Alignment.ALIGN_CENTER, 1.2f, maxLines = 2)
+        }
+
+        // ------------------------------------------------------------ صفحه اول
 
         private fun drawCover() {
-            val full = PAGE_W - 2 * MARGIN
-            val xRight = PAGE_W - MARGIN
-            y = CONTENT_TOP
-            y = drawLayout(
-                "دستورالعمل نظام مدیریت HSE", tpMedium(9f, GRAY), xRight, y, full, 1.2f, Layout.Alignment.ALIGN_CENTER
-            ) + 4f
-            y = drawLayout(
-                PersianText.normalize(ins.title), tp(bold = true, size = 20f, color = DARK), xRight, y, full, 1.3f, Layout.Alignment.ALIGN_CENTER
-            ) + 8f
-            y = drawLayout(
-                "مشخصات مدرک در جدول ۱ و تاریخچه بازنگری آن در جدول ۲ آمده است. محتوای دستورالعمل در هفت بخش اصلی تنظیم شده است.",
-                tp(size = 10f, color = DARK), xRight, y, full, 1.4f
-            ) + 10f
-
-            y = drawCaption("جدول ۱: مشخصات مدرک", y) + 4f
-            y = drawMetaTable(y) + 10f
-
-            y = drawLayout("خلاصه", tp(bold = true, size = 10.5f, color = RED), xRight, y, full, 1.3f) + 2f
-            val summary = PersianText.normalize(ins.summary).ifBlank { "—" }
-            y = drawLayout(summary, tp(size = 11f, color = DARK), xRight, y, full, 1.45f) + 5f
-            if (ins.keywords.isNotBlank()) {
-                y = drawLayout(
-                    "کلمات کلیدی: ${PersianText.normalize(ins.keywords)}", tp(size = 10f, color = GRAY), xRight, y, full, 1.4f
-                ) + 9f
+            val logoW = 368.5f
+            val logoH = 117.4f
+            val logoTop = 86f
+            if (logoLarge != null) {
+                val rect = RectF((PAGE_WF - logoW) / 2f, logoTop, (PAGE_WF + logoW) / 2f, logoTop + logoH)
+                canvas.drawBitmap(logoLarge, null, rect, imagePaint)
             } else {
-                y += 4f
+                drawFitted(
+                    "MISCO — مجتمع فولاد بافق", tp(bold = true, size = 30f, color = Color.rgb(0xCE, 0x00, 0x00)),
+                    (PAGE_WF - logoW) / 2f, logoTop + 20f, logoW, 70f, Layout.Alignment.ALIGN_CENTER
+                )
             }
 
-            y = drawCaption("جدول ۲: تاریخچه بازنگری", y) + 4f
-            y = drawRevisionTable(y) + 12f
+            val titlePaint = tp(bold = true, size = 20f, color = DARK)
+            val titleBottom = drawLayout(
+                PersianText.normalize(ins.title), titlePaint, CONTENT_R, 276f, CONTENT_W, 1.35f, Layout.Alignment.ALIGN_CENTER
+            )
+            val metaTop = maxOf(404f, titleBottom + 26f)
+            drawCoverMetaTable(metaTop)
 
-            y = drawControlBox(y) + 8f
-
-            if (ins.isApproved) {
-                drawApprovalArea()
-            } else {
-                drawDraftWatermark()
-            }
+            drawControlBox(CONTROL_TOP)
+            if (ins.isApproved) drawApprovalArea(CONTROL_TOP + CONTROL_H)
         }
 
-        private fun drawMetaTable(top: Float): Float {
+        private fun drawCoverMetaTable(top: Float) {
             val labels = listOf("شماره مدرک", "تاریخ ایجاد", "آخرین ویرایش", "تاریخ آخرین ویرایش", "تعداد صفحه")
             val values = listOf(
                 PersianText.normalize(ins.code),
@@ -322,228 +409,294 @@ object InstructionPdfBuilder {
                 JalaliDate.numeric(ins.updatedAt),
                 if (totalPages > 0) PersianText.fa(totalPages) else "—"
             )
-            val w = (PAGE_W - 2 * MARGIN) / labels.size
-            val rowH = 21f
-            var xRight = PAGE_W - MARGIN
-            for (i in labels.indices) {
-                val left = xRight - w
-                canvas.drawRect(left, top, xRight, top + rowH, fillHeadPaint)
-                canvas.drawRect(left, top, xRight, top + rowH, borderPaint)
-                drawFitted(labels[i], tpMedium(8f, DARK), left + 3f, top, w - 6f, rowH, Layout.Alignment.ALIGN_CENTER)
-                xRight = left
+            val totalW = COVER_COLS.sum()
+            val left0 = (PAGE_WF - totalW) / 2f
+            val right0 = left0 + totalW
+
+            // ردیف عنوان جدول: پس‌زمینه تیره و متن سفید
+            var xRight = right0
+            labels.forEachIndexed { i, label ->
+                val w = COVER_COLS[i]
+                val l = xRight - w
+                canvas.drawRect(l, top, xRight, top + COVER_ROW_H, headerFill)
+                drawFitted(
+                    label, tpMedium(9f, Color.WHITE), l + 3f, top, w - 6f, COVER_ROW_H,
+                    Layout.Alignment.ALIGN_CENTER, 1.15f, maxLines = 1
+                )
+                xRight = l
             }
-            xRight = PAGE_W - MARGIN
-            for (i in values.indices) {
-                val left = xRight - w
-                canvas.drawRect(left, top + rowH, xRight, top + 2 * rowH, borderPaint)
-                drawFitted(values[i], tp(size = 8.5f, color = DARK), left + 3f, top + rowH, w - 6f, rowH, Layout.Alignment.ALIGN_CENTER)
-                xRight = left
+            // ردیف مقادیر
+            val valTop = top + COVER_ROW_H
+            xRight = right0
+            values.forEachIndexed { i, value ->
+                val w = COVER_COLS[i]
+                val l = xRight - w
+                canvas.drawRect(l, valTop, xRight, valTop + COVER_VAL_H, whiteFill)
+                drawFitted(
+                    value, tp(size = 9.5f, color = DARK), l + 3f, valTop, w - 6f, COVER_VAL_H,
+                    Layout.Alignment.ALIGN_CENTER, 1.2f, maxLines = 1
+                )
+                xRight = l
             }
-            return top + 2 * rowH
+            // خطوط جدول
+            xRight = right0
+            for (w in COVER_COLS) {
+                xRight -= w
+                canvas.drawLine(xRight, top, xRight, valTop + COVER_VAL_H, thinPaint)
+            }
+            canvas.drawLine(left0, valTop, right0, valTop, thinPaint)
+            canvas.drawRect(left0, top, right0, valTop + COVER_VAL_H, outerPaint)
         }
 
-        private fun drawRevisionTable(top: Float): Float {
-            val weights = listOf(0.12f, 0.20f, 0.24f, 0.44f)
-            val headers = listOf("ردیف", "شماره ویرایش", "تاریخ ویرایش", "شرح ویرایش")
-            val note = PersianText.normalize(ins.revisionNote).trim()
-            var rowY = drawTableRow(top, headers, weights, isHeader = true)
-            val first = listOf("۱", PersianText.normalize(ins.docVersion), JalaliDate.numeric(ins.createdAt), "ایجاد مدرک")
-            rowY = drawTableRow(rowY, first, weights, isHeader = false)
-            if (ins.updatedAt - ins.createdAt > 60_000L) {
-                val desc = if (note.isNotBlank() && note != "ایجاد مدرک") note else "بازنگری و به‌روزرسانی مدرک"
-                val second = listOf("۲", PersianText.normalize(ins.docVersion), JalaliDate.numeric(ins.updatedAt), desc)
-                rowY = drawTableRow(rowY, second, weights, isHeader = false)
-            }
-            return rowY
-        }
+        private fun drawControlBox(top: Float) {
+            val left = (PAGE_WF - CONTROL_TOTAL_W) / 2f
+            val right = left + CONTROL_TOTAL_W
+            val split = right - CONTROL_TEXT_W
+            val bottom = top + CONTROL_H
+            canvas.drawRect(left, top, right, bottom, whiteFill)
 
-        private fun drawTableRow(top: Float, cells: List<String>, weights: List<Float>, isHeader: Boolean): Float {
-            val total = PAGE_W - 2 * MARGIN
-            val paint = if (isHeader) tp(bold = true, size = 8.5f, color = DARK) else tp(size = 8.5f, color = DARK)
-            val heights = cells.mapIndexed { i, cell ->
-                val w = (total * weights[i] - 8f).toInt().coerceAtLeast(1)
-                val st = StaticLayout.Builder.obtain(cell, 0, cell.length, paint, w)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setTextDirection(TextDirectionHeuristics.RTL)
-                    .setLineSpacing(0f, 1.25f)
-                    .setIncludePad(false)
-                    .build()
-                st.height.toFloat()
-            }
-            val rowH = (heights.maxOrNull() ?: 0f) + 8f
-            var xRight = PAGE_W - MARGIN
-            cells.forEachIndexed { i, cell ->
-                val w = total * weights[i]
-                val left = xRight - w
-                if (isHeader) canvas.drawRect(left, top, xRight, top + rowH, fillHeadPaint)
-                canvas.drawRect(left, top, xRight, top + rowH, borderPaint)
-                drawFitted(cell, paint, left + 4f, top, w - 8f, rowH, Layout.Alignment.ALIGN_CENTER)
-                xRight = left
-            }
-            return top + rowH
-        }
-
-        private fun drawControlBox(top: Float): Float {
-            val pad = 8f
-            val textW = PAGE_W - 2 * MARGIN - 2 * pad
-            val paint = tp(size = 9f, color = DARK)
             val body = PersianText.normalize(CONTROL_TEXT)
-            val st = StaticLayout.Builder.obtain(body, 0, body.length, paint, textW.toInt())
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(TextDirectionHeuristics.RTL)
-                .setLineSpacing(0f, 1.4f)
-                .setIncludePad(false)
-                .build()
-            val boxH = st.height + 2 * pad
-            val rect = RectF(MARGIN, top, PAGE_W - MARGIN, top + boxH)
-            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.rgb(0xFA, 0xFA, 0xFA) }
-            canvas.drawRect(rect, bg)
-            canvas.drawRect(rect, borderPaint)
+            var size = 12.5f
+            var st = buildStatic(body, tp(size = size, color = DARK), (CONTROL_TEXT_W - 16f).toInt(), Layout.Alignment.ALIGN_NORMAL, 1.5f)
+            while (st.height > CONTROL_H - 10f && size > 9.5f) {
+                size -= 0.5f
+                st = buildStatic(body, tp(size = size, color = DARK), (CONTROL_TEXT_W - 16f).toInt(), Layout.Alignment.ALIGN_NORMAL, 1.5f)
+            }
             canvas.save()
-            canvas.translate(MARGIN + pad, top + pad)
+            canvas.translate(split + 8f, top + ((CONTROL_H - st.height) / 2f).coerceAtLeast(4f))
             st.draw(canvas)
             canvas.restore()
-            return top + boxH
+
+            val stampSt = buildStatic(
+                "مهر مدیریت کیفیت", tpMedium(11f, DARK), (CONTROL_STAMP_W - 8f).toInt(), Layout.Alignment.ALIGN_CENTER, 1.4f
+            )
+            canvas.save()
+            canvas.translate(left + 4f, top + ((CONTROL_H - stampSt.height) / 2f).coerceAtLeast(4f))
+            stampSt.draw(canvas)
+            canvas.restore()
+
+            canvas.drawRect(left, top, right, bottom, outerPaint)
+            canvas.drawLine(split, top, split, bottom, inkPaint)
         }
 
         /** بلوک مهر تأیید سبز روی صفحه اول + جمله تأیید در کنار آن */
-        private fun drawApprovalArea() {
-            val sealCx = MARGIN + 80f
-            val sealCy = y + 60f
-            drawSeal(sealCx, sealCy)
+        private fun drawApprovalArea(top: Float) {
+            val bottom = CONTENT_BOTTOM + 2f
+            val cy = (top + bottom) / 2f
+            val r = 36f
+            val sealCx = (PAGE_WF - CONTROL_TOTAL_W) / 2f + CONTROL_STAMP_W / 2f
+            drawSeal(sealCx, cy, r)
 
-            val statementLeft = MARGIN + 152f
-            val statementW = (PAGE_W - MARGIN) - statementLeft
+            val tableRight = (PAGE_WF + CONTROL_TOTAL_W) / 2f
+            val statementLeft = sealCx + r + 18f
+            val statementW = (tableRight - statementLeft).coerceAtLeast(120f)
             val statement = "این دستورالعمل توسط ${PersianText.normalize(ins.approvedBy)} در تاریخ ${JalaliDate.short(ins.approvedAt)} " +
                 "تأیید و برای اجرا منتشر شده است."
             val p = tp(size = 10f, color = DARK)
-            val st = StaticLayout.Builder.obtain(statement, 0, statement.length, p, statementW.toInt())
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setTextDirection(TextDirectionHeuristics.RTL)
-                .setLineSpacing(0f, 1.45f)
-                .setIncludePad(false)
-                .build()
+            val st = buildStatic(statement, p, statementW.toInt(), Layout.Alignment.ALIGN_NORMAL, 1.45f)
             canvas.save()
-            canvas.translate(statementLeft, sealCy - st.height / 2f)
+            canvas.translate(statementLeft, cy - st.height / 2f)
             st.draw(canvas)
             canvas.restore()
-            y += 124f
         }
 
-        private fun drawSeal(cx: Float, cy: Float) {
+        private fun drawSeal(cx: Float, cy: Float, r: Float) {
             canvas.save()
             canvas.translate(cx, cy)
             canvas.rotate(-12f)
             val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; color = GREEN; alpha = 235
             }
-            stroke.strokeWidth = 2.8f
-            canvas.drawCircle(0f, 0f, 54f, stroke)
-            stroke.strokeWidth = 1.2f
-            canvas.drawCircle(0f, 0f, 47.5f, stroke)
+            stroke.strokeWidth = 2.2f
+            canvas.drawCircle(0f, 0f, r, stroke)
+            stroke.strokeWidth = 1.0f
+            canvas.drawCircle(0f, 0f, r * 0.88f, stroke)
             val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL; color = GREEN; alpha = 20
             }
-            canvas.drawCircle(0f, 0f, 47f, fill)
-            stroke.strokeWidth = 0.9f
-            canvas.drawLine(-34f, -11.5f, 34f, -11.5f, stroke)
-            canvas.drawLine(-34f, 8f, 34f, 8f, stroke)
+            canvas.drawCircle(0f, 0f, r * 0.87f, fill)
+            stroke.strokeWidth = 0.8f
+            canvas.drawLine(-r * 0.63f, -r * 0.21f, r * 0.63f, -r * 0.21f, stroke)
+            canvas.drawLine(-r * 0.63f, r * 0.15f, r * 0.63f, r * 0.15f, stroke)
 
-            sealLine("تأیید شد", true, 16f, -36f)
-            sealLine("مدیریت HSE", true, 8.5f, -7f)
-            sealLine(PersianText.normalize(ins.approvedBy).take(26), true, 8f, 12f)
-            sealLine(JalaliDate.numeric(ins.approvedAt), false, 7.5f, 25f)
+            val w = (r * 2f - 10f).toInt()
+            sealLine("تأیید شد", true, r * 0.31f, -r * 0.68f, w)
+            sealLine("مدیریت HSE", true, r * 0.16f, -r * 0.14f, w)
+            sealLine(PersianText.normalize(ins.approvedBy).take(22), false, r * 0.155f, r * 0.22f, w)
+            sealLine(JalaliDate.numeric(ins.approvedAt), false, r * 0.145f, r * 0.45f, w)
             canvas.restore()
         }
 
-        private fun sealLine(text: String, bold: Boolean, size: Float, top: Float) {
+        private fun sealLine(text: String, bold: Boolean, size: Float, top: Float, width: Int) {
             if (text.isBlank()) return
             val p = tp(bold, size, GREEN, alpha = 235)
-            val st = StaticLayout.Builder.obtain(text, 0, text.length, p, 92)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setTextDirection(TextDirectionHeuristics.RTL)
-                .setLineSpacing(0f, 1.1f)
-                .setIncludePad(false)
-                .setMaxLines(1)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
+            val st = buildStatic(text, p, width, Layout.Alignment.ALIGN_CENTER, 1.05f, maxLines = 1)
             canvas.save()
-            canvas.translate(-46f, top)
+            canvas.translate(-width / 2f, top)
             st.draw(canvas)
             canvas.restore()
         }
 
-        private fun drawDraftWatermark() {
-            val p = tp(bold = true, size = 46f, color = Color.rgb(0x88, 0x88, 0x88), alpha = 22)
-            val st = StaticLayout.Builder.obtain("پیش‌نویس — فاقد اعتبار", 0, "پیش‌نویس — فاقد اعتبار".length, p, 420)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setTextDirection(TextDirectionHeuristics.RTL)
-                .setIncludePad(false)
-                .build()
-            canvas.save()
-            canvas.rotate(-32f, PAGE_W / 2f, PAGE_H / 2f)
-            canvas.translate(PAGE_W / 2f - 210f, PAGE_H / 2f - st.height / 2f)
-            st.draw(canvas)
-            canvas.restore()
+        // ------------------------------------------------------------ صفحه وضعیت ویرایش
+
+        private fun drawRevisionPage() {
+            y = 103f
+            y = drawLayout(
+                "وضعیت ویرایش", tp(bold = true, size = 13.5f, color = DARK), CONTENT_R, y, CONTENT_W,
+                1.2f, Layout.Alignment.ALIGN_CENTER
+            ) + 12f
+            drawRevisionTable(y)
         }
 
-        // ---------- فهرست مطالب ----------
+        private fun drawRevisionTable(top: Float) {
+            val left0 = (PAGE_WF - REV_TOTAL_W) / 2f
+            val right0 = left0 + REV_TOTAL_W
+
+            val dataRows = buildList {
+                add(listOf(PersianText.normalize(ins.docVersion), JalaliDate.numeric(ins.createdAt), "ایجاد مدرک"))
+                val note = PersianText.normalize(ins.revisionNote).trim()
+                if (note.isNotBlank() && note != "ایجاد مدرک") {
+                    add(listOf(PersianText.normalize(ins.docVersion), JalaliDate.numeric(ins.updatedAt), note))
+                }
+            }
+
+            // سربرگ جدول: پس‌زمینه تیره با متن سفید
+            val headers = listOf("شماره ویرایش", "تاریخ ویرایش", "شرح ویرایش")
+            var xRight = right0
+            headers.forEachIndexed { i, label ->
+                val w = REV_COLS[i]
+                val l = xRight - w
+                canvas.drawRect(l, top, xRight, top + REV_HEADER_H, headerFill)
+                drawFitted(
+                    label, tpMedium(9.5f, Color.WHITE), l + 4f, top, w - 8f, REV_HEADER_H,
+                    Layout.Alignment.ALIGN_CENTER, 1.15f, maxLines = 1
+                )
+                xRight = l
+            }
+
+            // ردیف‌های داده و ردیف‌های خالی (مجموعاً ۲۰ ردیف مانند قالب)
+            var rowTop = top + REV_HEADER_H
+            for (i in 0 until REV_DATA_ROWS) {
+                val cells = dataRows.getOrNull(i)
+                xRight = right0
+                for (c in 0 until REV_COLS.size) {
+                    val w = REV_COLS[c]
+                    val l = xRight - w
+                    canvas.drawRect(l, rowTop, xRight, rowTop + REV_ROW_H, whiteFill)
+                    if (cells != null) {
+                        drawFitted(
+                            cells[c], tp(size = 9.5f, color = DARK), l + 5f, rowTop, w - 10f, REV_ROW_H,
+                            Layout.Alignment.ALIGN_CENTER, 1.15f, maxLines = 1
+                        )
+                    }
+                    xRight = l
+                }
+                rowTop += REV_ROW_H
+            }
+            val bottom = rowTop
+
+            // شبکه جدول
+            xRight = right0
+            for (w in REV_COLS) {
+                xRight -= w
+                canvas.drawLine(xRight, top, xRight, bottom, thinPaint)
+            }
+            var lineY = top + REV_HEADER_H
+            while (lineY <= bottom + 0.1f) {
+                canvas.drawLine(left0, lineY, right0, lineY, thinPaint)
+                lineY += REV_ROW_H
+            }
+            canvas.drawRect(left0, top, right0, bottom, outerPaint)
+        }
+
+        // ------------------------------------------------------------ فهرست مطالب
 
         private fun drawToc() {
-            val full = PAGE_W - 2 * MARGIN
-            y = CONTENT_TOP
+            y = 103f
             y = drawLayout(
-                "فهرست مطالب", tp(bold = true, size = 14f, color = RED), PAGE_W - MARGIN, y, full, 1.2f, Layout.Alignment.ALIGN_CENTER
-            ) + 14f
-            canvas.drawRect(PAGE_W - MARGIN - 80f, y, PAGE_W - MARGIN, y + 1.6f, redFill)
-            y += 12f
+                "فهرست", tp(bold = true, size = 14.5f, color = DARK), CONTENT_R, y, CONTENT_W,
+                1.2f, Layout.Alignment.ALIGN_CENTER
+            ) + 18f
+
+            val rowH = 30f
             sections.forEach { s ->
-                val rowTop = y
-                val rowH = 26f
-                val pg = tocPages[s.key]
-                val numText = if (pg != null && pg > 0) PersianText.fa(pg) else "—"
-                drawFitted(numText, tp(bold = true, size = 11f, color = DARK), MARGIN, rowTop, 46f, rowH, Layout.Alignment.ALIGN_CENTER)
-                drawFitted(
-                    "${s.num}- ${s.title}", tpMedium(12f, DARK), MARGIN + 55f, rowTop, full - 55f, rowH, Layout.Alignment.ALIGN_NORMAL
-                )
-                canvas.drawLine(MARGIN, rowTop + rowH - 1f, PAGE_W - MARGIN, rowTop + rowH - 1f, linePaint)
+                drawTocRow(y, "${s.num}- ${s.title}", tocPages[s.key], rowH)
                 y += rowH
+            }
+
+            y += 14f
+            y = drawLayout(
+                "فهرست جداول", tp(bold = true, size = 13f, color = DARK), CONTENT_R, y, CONTENT_W,
+                1.2f, Layout.Alignment.ALIGN_CENTER
+            ) + 8f
+            drawTocRow(y, "جدول ۱: مشخصات مدرک", 1, 28f)
+            y += 28f
+            drawTocRow(y, "جدول ۲: وضعیت ویرایش", 2, 28f)
+            y += 28f
+
+            if (ins.isApproved) {
+                y += 14f
+                y = drawLayout(
+                    "فهرست اشکال", tp(bold = true, size = 13f, color = DARK), CONTENT_R, y, CONTENT_W,
+                    1.2f, Layout.Alignment.ALIGN_CENTER
+                ) + 8f
+                drawTocRow(y, "شکل ۱: مهر تأیید و انتشار", 1, 28f)
+                y += 28f
             }
         }
 
-        // ---------- بخش‌های اصلی ----------
+        private fun drawTocRow(top: Float, text: String, page: Int?, rowH: Float) {
+            val st = buildStatic(text, tp(size = 12f, color = DARK), CONTENT_W.toInt(), Layout.Alignment.ALIGN_NORMAL, 1.2f, maxLines = 1)
+            val textW = if (st.lineCount > 0) st.getLineWidth(0).coerceAtMost(CONTENT_W - 50f) else 0f
+
+            val numText = page?.let { PersianText.fa(it) } ?: "—"
+            drawFitted(numText, tpMedium(12f, DARK), CONTENT_L, top, 26f, rowH, Layout.Alignment.ALIGN_CENTER)
+
+            val dotStart = CONTENT_L + 34f
+            val dotEnd = CONTENT_R - textW - 12f
+            if (dotEnd > dotStart) {
+                val lineY = top + rowH * 0.66f
+                canvas.drawLine(dotStart, lineY, dotEnd, lineY, dotPaint)
+            }
+
+            canvas.save()
+            canvas.translate(CONTENT_L, top + (rowH - st.height) / 2f)
+            st.draw(canvas)
+            canvas.restore()
+        }
+
+        // ------------------------------------------------------------ بخش‌های اصلی
 
         private fun drawSections() {
-            val full = PAGE_W - 2 * MARGIN
-            val xRight = PAGE_W - MARGIN
             sections.forEach { s ->
-                if (CONTENT_BOTTOM - y < 48f) newPage()
+                if (CONTENT_BOTTOM - y < 64f) newPage()
                 if (recordPages) recordedPages[s.key] = pageNumber
                 y = drawLayout(
-                    "${s.num}- ${s.title}", tp(bold = true, size = 14f, color = RED), xRight, y, full, 1.3f
-                ) + 4f
-                canvas.drawRect(xRight - 64f, y, xRight, y + 1.4f, redFill)
-                y += 8f
+                    "${s.num}- ${s.title}", tp(bold = true, size = 14f, color = DARK), CONTENT_R, y, CONTENT_W, 1.25f
+                ) + 6f
                 val content = s.content.trim()
                 if (content.isBlank()) {
-                    y = drawLayout("این بخش تکمیل نشده است.", tp(size = 11f, color = GRAY), xRight, y, full, 1.4f) + 12f
+                    y = drawLayout(
+                        "این بخش تکمیل نشده است.", tp(size = 11f, color = GRAY), CONTENT_R, y, CONTENT_W, 1.4f
+                    ) + 14f
                 } else {
-                    y = drawRichText(content, full, xRight) + 14f
+                    y = drawRichText(content) + 16f
                 }
             }
         }
 
-        private fun drawRichText(text: String, width: Float, xRight: Float): Float {
+        private fun drawRichText(text: String): Float {
             val bodyPaint = tp(size = 12.5f, color = DARK)
-            val labelPaint = tp(bold = true, size = 12.5f, color = DARK)
+            val labelPaint = tpMedium(12.5f, DARK)
             val lines = PersianText.normalize(text).replace("\r\n", "\n").split('\n')
             lines.forEach { raw ->
                 val line = raw.trim()
                 if (line.isEmpty()) {
                     if (y < CONTENT_BOTTOM - 6f) y += 6f
+                } else if (line.endsWith(":") && line.length <= 64) {
+                    y = drawLayout(line, labelPaint, CONTENT_R, y, CONTENT_W, 1.45f) + 4f
                 } else {
-                    val paint = if (line.endsWith(":") && line.length <= 64) labelPaint else bodyPaint
-                    y = drawLayout(line, paint, xRight, y, width, 1.5f) + 4f
+                    y = drawLayout(line, bodyPaint, CONTENT_R, y, CONTENT_W, 1.55f) + 4f
                 }
             }
             return y
@@ -556,13 +709,16 @@ object InstructionPdfBuilder {
         val file = File(dir, "${instruction.id}.pdf")
         val fonts = Fonts.load(context)
 
-        val first = Writer(fonts, instruction, emptyMap(), 0, recordPages = true)
+        val logoLarge = BitmapFactory.decodeResource(context.resources, R.drawable.misco_logo_large)
+        val logoSmall = BitmapFactory.decodeResource(context.resources, R.drawable.misco_logo_small)
+
+        val first = Writer(fonts, instruction, logoLarge, logoSmall, emptyMap(), 0, recordPages = true)
         first.render()
         val tocPages = first.recordedPages.toMap()
         val total = first.pageCount
         first.doc.close()
 
-        val second = Writer(fonts, instruction, tocPages, total, recordPages = false)
+        val second = Writer(fonts, instruction, logoLarge, logoSmall, tocPages, total, recordPages = false)
         second.render()
         FileOutputStream(file).use { out -> second.doc.writeTo(out) }
         second.doc.close()

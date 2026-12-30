@@ -118,8 +118,22 @@ def save_shot(name):
     print("saved", name)
 
 
+def pdf_ready(xml):
+    return ("صفحه ۱ از" in xml) and ("در حال آماده‌سازی" not in xml)
+
+
+def tap_back():
+    xml = dump()
+    back_btn = find_clickable_text(xml, "بازگشت")
+    if back_btn is not None:
+        tap(back_btn, pause=1.8)
+    else:
+        sh("adb", "shell", "input", "keyevent", "4")
+        time.sleep(1.8)
+
+
 def run_instructions_flow():
-    """کتابخانه دستورالعمل‌ها → افزودن پیش‌نویس → نمایش PDF → تأیید مدیر → مهر تأیید سبز"""
+    """قالب رسمی PDF → دستورالعمل در انتظار تأیید → نمایش PDF → تأیید مدیر → مهر تأیید سبز"""
     xml = dump()
     tile = None
     for key in ("دستورالعمل‌ها", "دستورالعمل ها", "دستورالعمل"):
@@ -138,53 +152,74 @@ def run_instructions_flow():
         print("INSTRUCTIONS: quick tile not found")
         return
     tap(tile, pause=2.0)
-    xml = wait_for(lambda x: "دستورالعمل جدید" in x, 6, 2.0, "instructions screen")
-    save_shot("screenshot-instructions-list-empty.png")
+    xml = wait_for(lambda x: "قالب رسمی دستورالعمل" in x, 10, 2.0, "instructions screen")
+    save_shot("screenshot-instructions-list.png")
 
-    add_btn = find_clickable_text(xml, "دستورالعمل جدید")
-    if add_btn is None:
-        print("INSTRUCTIONS: add button not found")
+    # ۱) نمایش قالب رسمی دستورالعمل (PDF) — فقط مطالعه در برنامه
+    template = find_clickable_text(xml, "قالب رسمی دستورالعمل")
+    if template is None:
+        print("INSTRUCTIONS: template card not found")
+    else:
+        tap(template, pause=2.0)
+        xml = wait_for(lambda x: ("صفحه ۱ از" in x) or ("در حال آماده‌سازی" in x), 8, 1.5, "template screen")
+        xml = wait_for(pdf_ready, 15, 2.0, "template pdf rendered")
+        time.sleep(1.0)
+        save_shot("screenshot-template.png")
+        tap_back()
+        xml = dump()
+
+    def find_pending(x):
+        for n, agg in find_clickables(x, "در انتظار تأیید"):
+            if "INS-" in agg:
+                return n
+        return None
+
+    pending = find_pending(xml)
+    tries = 0
+    while pending is None and tries < 6:
+        sh("adb", "shell", "input", "swipe", "540", "1700", "540", "1100", "500")
+        time.sleep(1.8)
+        xml = dump()
+        pending = find_pending(xml)
+        tries += 1
+
+    if pending is None:
+        print("INSTRUCTIONS: no pending instruction found; opening approved one")
+        approved = None
+
+        def find_approved(x):
+            for n, agg in find_clickables(x, "تأیید شده"):
+                if "INS-" in agg:
+                    return n
+            return None
+
+        approved = find_approved(xml)
+        for _ in range(6):
+            if approved is not None:
+                break
+            sh("adb", "shell", "input", "swipe", "540", "1100", "540", "1700", "500")
+            time.sleep(1.5)
+            xml = dump()
+            approved = find_approved(xml)
+        if approved is None:
+            print("INSTRUCTIONS: approved card not found either")
+            return
+        tap(approved, pause=2.0)
+        xml = wait_for(pdf_ready, 15, 2.0, "approved pdf rendered")
+        time.sleep(1.0)
+        save_shot("screenshot-instruction-approved.png")
+        sh("adb", "shell", "input", "swipe", "540", "1750", "540", "1050", "450")
+        time.sleep(2.0)
+        save_shot("screenshot-instruction-approved-seal.png")
+        tap_back()
+        save_shot("screenshot-instructions-list.png")
+        print("INSTRUCTIONS FLOW DONE (approved only)")
         return
-    tap(add_btn, pause=1.5)
-    xml = wait_for(lambda x: "کتابخانه دستورالعمل‌های استاندارد" in x, 6, 1.5, "add chooser")
-    lib_opt = find_clickable_text(xml, "کتابخانه دستورالعمل‌های استاندارد")
-    if lib_opt is None:
-        print("INSTRUCTIONS: library option not found")
-        return
-    tap(lib_opt, pause=2.0)
-    xml = wait_for(lambda x: "INS-HSE-01" in x and "افزودن" in x, 8, 1.5, "library dialog")
 
-    add_item = None
-    try:
-        root = ET.fromstring(xml.strip())
-        for n in root.iter("node"):
-            if n.get("clickable") == "true":
-                agg = "".join((d.get("text") or "") for d in n.iter("node")).strip()
-                if agg == "افزودن":
-                    add_item = n
-                    break
-    except Exception:
-        pass
-    if add_item is None:
-        print("INSTRUCTIONS: library add button not found")
-        return
-    tap(add_item, pause=2.0)
-
-    xml = wait_for(lambda x: "INS-HSE-01" in x and "کتابخانه دستورالعمل‌های استاندارد" not in x, 8, 1.5, "draft added")
-    save_shot("screenshot-instructions-draft-list.png")
-
-    draft = find_clickable_text(xml, "INS-HSE-01")
-    if draft is None:
-        print("INSTRUCTIONS: draft card not found")
-        return
-    tap(draft, pause=2.0)
-
-    def pdf_ready(x):
-        return ("صفحه ۱ از" in x) and ("در حال آماده‌سازی" not in x)
-
-    xml = wait_for(pdf_ready, 12, 2.0, "draft pdf rendered")
+    tap(pending, pause=2.0)
+    xml = wait_for(pdf_ready, 15, 2.0, "pending pdf rendered")
     time.sleep(1.0)
-    save_shot("screenshot-instruction-draft.png")
+    save_shot("screenshot-instruction-pending.png")
 
     approve = None
     for n, agg in find_clickables(xml, "تأیید و انتشار"):
@@ -213,8 +248,8 @@ def run_instructions_flow():
     tap(confirm, pause=2.5)
 
     wait_for(lambda x: "دارای مهر تأیید سبز" in x, 10, 2.0, "approved state")
-    time.sleep(4.0)
-    xml = wait_for(pdf_ready, 12, 2.0, "approved pdf rendered")
+    time.sleep(3.0)
+    xml = wait_for(pdf_ready, 15, 2.0, "approved pdf rendered")
     time.sleep(1.0)
     save_shot("screenshot-instruction-approved.png")
 
@@ -223,16 +258,9 @@ def run_instructions_flow():
     time.sleep(2.0)
     save_shot("screenshot-instruction-approved-seal.png")
 
-    # بازگشت به لیست دستورالعمل‌ها با دکمه بازگشت نوار بالا
+    tap_back()
     xml = dump()
-    back_btn = find_clickable_text(xml, "بازگشت")
-    if back_btn is not None:
-        tap(back_btn, pause=2.0)
-    else:
-        sh("adb", "shell", "input", "keyevent", "4")
-        time.sleep(2.0)
-    xml = dump()
-    print("LIST SCREEN TITLE/SAMPLE:", "دستورالعمل‌ها" in xml, "INS-HSE-01" in xml)
+    print("LIST SCREEN TITLE/SAMPLE:", "دستورالعمل‌ها" in xml)
     save_shot("screenshot-instructions-list.png")
     print("INSTRUCTIONS FLOW DONE")
 

@@ -54,6 +54,7 @@ fun InstructionsScreen(onBack: () -> Unit) {
 
     var viewingId by remember { mutableStateOf<String?>(null) }
     var viewingRead by remember { mutableStateOf(false) }
+    var showTemplate by remember { mutableStateOf(false) }
     var showChooser by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var showForm by remember { mutableStateOf(false) }
@@ -64,7 +65,9 @@ fun InstructionsScreen(onBack: () -> Unit) {
 
     val viewing = viewingId?.let { id -> instructions.firstOrNull { it.id == id } }
 
-    BackHandler(enabled = viewingId != null) { viewingId = null }
+    BackHandler(enabled = showTemplate || viewingId != null) {
+        if (showTemplate) showTemplate = false else viewingId = null
+    }
 
     LaunchedEffect(viewingId) {
         val ins = instructions.firstOrNull { it.id == viewingId }
@@ -74,7 +77,9 @@ fun InstructionsScreen(onBack: () -> Unit) {
         if (viewingId != null && instructions.none { it.id == viewingId }) viewingId = null
     }
 
-    if (viewing != null) {
+    if (showTemplate) {
+        InstructionTemplateScreen(onBack = { showTemplate = false })
+    } else if (viewing != null) {
         InstructionViewerScreen(
             instruction = viewing,
             canEdit = canEdit,
@@ -104,17 +109,29 @@ fun InstructionsScreen(onBack: () -> Unit) {
                 }
             }
         ) {
-            if (instructions.isEmpty()) {
-                EmptyState(
-                    if (canEdit) "هنوز دستورالعمل‌ای ثبت نشده است.\nاز دکمه + برای ثبت دستورالعمل جدید یا افزودن از کتابخانه استاندارد استفاده کنید."
-                    else "دستورالعملی منتشر نشده است.",
-                    icon = Icons.Rounded.Description
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    ListItemCard(
+                        title = "قالب رسمی دستورالعمل (PDF)",
+                        subtitle = "مشاهده قالب مصوب سازمان با لوگوی MISCO • فقط مطالعه در برنامه",
+                        icon = Icons.Rounded.PictureAsPdf,
+                        iconColor = HseColors.OrgBlue,
+                        trailing = { Icon(Icons.Rounded.ChevronLeft, null, tint = HseColors.TextSecondary, modifier = Modifier.size(20.dp)) },
+                        onClick = { showTemplate = true }
+                    )
+                }
+                if (instructions.isEmpty()) {
+                    item {
+                        EmptyState(
+                            if (canEdit) "هنوز دستورالعمل‌ای ثبت نشده است.\nاز دکمه + برای ثبت دستورالعمل جدید یا افزودن از کتابخانه استاندارد استفاده کنید."
+                            else "دستورالعملی منتشر نشده است.",
+                            icon = Icons.Rounded.Description
+                        )
+                    }
+                } else {
                     if (approvedList.isNotEmpty()) {
                         item {
                             SectionTitle(
@@ -183,6 +200,10 @@ fun InstructionsScreen(onBack: () -> Unit) {
             onDismiss = { showLibrary = false },
             onAdd = { item ->
                 vm.addFromLibrary(item)
+                showLibrary = false
+            },
+            onAddAll = { items ->
+                items.forEach { vm.addFromLibrary(it) }
                 showLibrary = false
             }
         )
@@ -299,9 +320,11 @@ private fun AddOptionCard(
 private fun LibraryDialog(
     existingCodes: Set<String>,
     onDismiss: () -> Unit,
-    onAdd: (LibraryInstruction) -> Unit
+    onAdd: (LibraryInstruction) -> Unit,
+    onAddAll: (List<LibraryInstruction>) -> Unit
 ) {
     val items = remember { InstructionLibrary.items }
+    val unadded = items.filter { it.code !in existingCodes }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).fillMaxHeight(0.92f),
@@ -313,6 +336,11 @@ private fun LibraryDialog(
                     Icon(Icons.Rounded.LibraryBooks, null, tint = HseColors.SafetyGreen, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("کتابخانه دستورالعمل‌های استاندارد", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    if (unadded.isNotEmpty()) {
+                        TextButton(onClick = { onAddAll(unadded) }) {
+                            Text("افزودن همه", fontSize = 11.sp)
+                        }
+                    }
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "بستن") }
                 }
                 Text(
