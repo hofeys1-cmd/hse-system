@@ -26,12 +26,29 @@ android {
     }
     buildToolsVersion = "34.0.0"
 
+    // Stable signing key restored by CI (or placed locally at project root); not committed.
+    // Using an explicit file path guarantees AGP signs with it regardless of HOME location.
+    val stableKeystore = rootProject.file("debug.keystore")
+    signingConfigs {
+        if (stableKeystore.exists()) {
+            create("stable") {
+                storeFile = stableKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (stableKeystore.exists()) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Internal organizational distribution: sign release with the debug key so the APK installs directly.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (stableKeystore.exists()) signingConfigs.getByName("stable") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

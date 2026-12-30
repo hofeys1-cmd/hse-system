@@ -25,3 +25,7 @@ fire-docs/
 local.properties
 emu-artifacts/
 
+
+# کلید امضای محلی/CI (از طریق secret بازسازی می‌شود؛ هرگز کامیت نشود)
+*.keystore
+*.jks
