@@ -298,29 +298,103 @@ class InstructionRepository(private val db: HseDatabase, private val sync: SyncE
     fun observeReads(instructionId: String) = db.instructionDao().observeReads(instructionId)
     fun observeReadCount(instructionId: String) = db.instructionDao().observeReadCount(instructionId)
 
-    suspend fun add(
-        user: UserEntity, code: String, title: String, category: String,
-        version: String, validUntil: Long, summary: String, body: String, filePath: String, publish: Boolean
-    ) {
+    private fun applyInput(base: InstructionEntity, input: InstructionInput): InstructionEntity = base.copy(
+        code = input.code, title = input.title, category = input.category,
+        docVersion = input.docVersion, validUntil = input.validUntil,
+        keywords = input.keywords, summary = input.summary,
+        purpose = input.purpose, scope = input.scope,
+        referencesText = input.referencesText, definitionsText = input.definitionsText,
+        responsibilitiesText = input.responsibilitiesText, procedureText = input.procedureText,
+        attachmentsText = input.attachmentsText, revisionNote = input.revisionNote,
+        body = input.procedureText,
+        published = false,
+        approvalStatus = InstructionStatus.DRAFT.name,
+        approvedBy = "", approvedById = "", approvedAt = 0
+    )
+
+    suspend fun add(user: UserEntity, input: InstructionInput, submitForApproval: Boolean = false): InstructionEntity {
         val now = System.currentTimeMillis()
-        val instruction = InstructionEntity(
-            id = UUID.randomUUID().toString(), code = code, title = title, category = category,
-            docVersion = version, validUntil = validUntil, summary = summary, body = body,
-            filePath = filePath, published = publish,
-            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        val instruction = applyInput(
+            InstructionEntity(
+                id = UUID.randomUUID().toString(), code = input.code, title = input.title,
+                createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+            ),
+            input
+        ).copy(
+            approvalStatus = if (submitForApproval) InstructionStatus.PENDING.name else InstructionStatus.DRAFT.name
         )
         db.instructionDao().upsert(instruction)
         sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, instruction, 0) }
-        if (publish) {
-            notifier.notify("دستورالعمل جدید منتشر شد", "$code - $title", instruction.id, "INSTRUCTION")
+        if (submitForApproval) {
+            notifier.notify("دستورالعمل در انتظار تأیید است", "${input.code} - ${input.title}", instruction.id, "INSTRUCTION")
         }
-        db.logDao().insert(logEntry(user, if (publish) "انتشار دستورالعمل" else "ثبت دستورالعمل", "$code - $title"))
+        db.logDao().insert(
+            logEntry(user, if (submitForApproval) "ارسال دستورالعمل برای تأیید" else "ثبت پیش‌نویس دستورالعمل", "${input.code} - ${input.title}")
+        )
+        return instruction
+    }
+
+    suspend fun update(user: UserEntity, original: InstructionEntity, input: InstructionInput, submitForApproval: Boolean = false) {
+        if (original.isApproved) return
+        val now = System.currentTimeMillis()
+        val updated = applyInput(original, input).copy(
+            approvalStatus = if (submitForApproval) InstructionStatus.PENDING.name else InstructionStatus.DRAFT.name,
+            updatedAt = now, version = original.version + 1, syncState = newSyncState()
+        )
+        db.instructionDao().upsert(updated)
+        sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, updated, original.updatedAt) }
+        db.logDao().insert(
+            logEntry(user, if (submitForApproval) "ارسال دستورالعمل برای تأیید" else "ویرایش دستورالعمل", "${input.code} - ${input.title}")
+        )
+    }
+
+    suspend fun submitForApproval(user: UserEntity, instruction: InstructionEntity) {
+        if (instruction.isApproved) return
+        val now = System.currentTimeMillis()
+        val updated = instruction.copy(
+            approvalStatus = InstructionStatus.PENDING.name, published = false,
+            updatedAt = now, version = instruction.version + 1, syncState = newSyncState()
+        )
+        db.instructionDao().upsert(updated)
+        sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, updated, instruction.updatedAt) }
+        notifier.notify("دستورالعمل در انتظار تأیید است", "${instruction.code} - ${instruction.title}", instruction.id, "INSTRUCTION")
+        db.logDao().insert(logEntry(user, "ارسال دستورالعمل برای تأیید", "${instruction.code} - ${instruction.title}"))
+    }
+
+    /** تأیید و انتشار توسط مدیر: مهر تأیید سبز روی صفحه اول PDF درج می‌شود */
+    suspend fun approve(user: UserEntity, instruction: InstructionEntity) {
+        val now = System.currentTimeMillis()
+        val updated = instruction.copy(
+            approvalStatus = InstructionStatus.APPROVED.name, published = true,
+            approvedBy = user.fullName, approvedById = user.id, approvedAt = now,
+            updatedAt = now, version = instruction.version + 1, syncState = newSyncState()
+        )
+        db.instructionDao().upsert(updated)
+        sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, updated, instruction.updatedAt) }
+        notifier.notify("دستورالعمل تأیید و منتشر شد", "${instruction.code} - ${instruction.title}", instruction.id, "INSTRUCTION")
+        db.logDao().insert(logEntry(user, "تأیید و انتشار دستورالعمل", "${instruction.code} - ${instruction.title}"))
+    }
+
+    suspend fun returnToDraft(user: UserEntity, instruction: InstructionEntity) {
+        val now = System.currentTimeMillis()
+        val updated = instruction.copy(
+            approvalStatus = InstructionStatus.DRAFT.name, published = false,
+            approvedBy = "", approvedById = "", approvedAt = 0,
+            updatedAt = now, version = instruction.version + 1, syncState = newSyncState()
+        )
+        db.instructionDao().upsert(updated)
+        sync.collection(Collections.INSTRUCTIONS)?.let { sync.enqueueUpsert(it, updated, instruction.updatedAt) }
+        db.logDao().insert(logEntry(user, "بازگرداندن دستورالعمل به پیش‌نویس", "${instruction.code} - ${instruction.title}"))
     }
 
     suspend fun delete(user: UserEntity, instruction: InstructionEntity) {
         sync.moveToRecycleBin(Collections.INSTRUCTIONS, instruction.id, user.id, user.fullName)
         db.logDao().insert(logEntry(user, "حذف دستورالعمل", instruction.code))
     }
+
+    /** بررسی این‌که کاربر دستورالعمل را مطالعه کرده است */
+    suspend fun isRead(userId: String, instructionId: String): Boolean =
+        db.instructionDao().readsByUser(userId).any { it.instructionId == instructionId }
 
     /** ثبت مطالعه دستورالعمل توسط کاربر (هر کاربر یک بار) */
     suspend fun markRead(user: UserEntity, instruction: InstructionEntity) {

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -14,7 +16,7 @@ import androidx.room.RoomDatabase
         ActivityLogEntity::class, SyncOpEntity::class, NotificationEntity::class,
         RecycleBinEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class HseDatabase : RoomDatabase() {
@@ -37,10 +39,36 @@ abstract class HseDatabase : RoomDatabase() {
         @Volatile
         private var instance: HseDatabase? = null
 
+        /** افزودن فیلدهای قالب دستورالعمل و گردش تأیید (حفظ داده‌های موجود) */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "keywords", "purpose", "scope", "referencesText", "definitionsText",
+                    "responsibilitiesText", "procedureText", "attachmentsText"
+                ).forEach { col ->
+                    db.execSQL("ALTER TABLE instructions ADD COLUMN $col TEXT NOT NULL DEFAULT ''")
+                }
+                db.execSQL("ALTER TABLE instructions ADD COLUMN revisionNote TEXT NOT NULL DEFAULT 'ایجاد مدرک'")
+                db.execSQL("ALTER TABLE instructions ADD COLUMN approvalStatus TEXT NOT NULL DEFAULT 'DRAFT'")
+                db.execSQL("ALTER TABLE instructions ADD COLUMN approvedBy TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE instructions ADD COLUMN approvedById TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE instructions ADD COLUMN approvedAt INTEGER NOT NULL DEFAULT 0")
+                // دستورالعمل‌هایی که پیش‌تر منتشر شده‌اند، تأییدشده تلقی می‌شوند تا مهر تأیید داشته باشند
+                db.execSQL(
+                    "UPDATE instructions SET approvalStatus = 'APPROVED', approvedBy = createdBy, approvedAt = updatedAt " +
+                        "WHERE published = 1 AND approvedAt = 0"
+                )
+            }
+        }
+
         fun get(context: Context): HseDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, HseDatabase::class.java, NAME
-            ).fallbackToDestructiveMigration().build().also { instance = it }
+            )
+                .addMigrations(MIGRATION_1_2)
+                .fallbackToDestructiveMigration()
+                .build()
+                .also { instance = it }
         }
     }
 }

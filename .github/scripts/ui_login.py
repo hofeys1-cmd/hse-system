@@ -84,6 +84,152 @@ def on_dashboard(xml):
     )
 
 
+def wait_for(pred, attempts=10, interval=2.0, label=""):
+    xml = ""
+    for i in range(attempts):
+        time.sleep(interval)
+        xml = dump()
+        if pred(xml):
+            print("OK:", label, "attempt", i + 1)
+            return xml
+    print("TIMEOUT:", label)
+    return xml
+
+
+def find_clickables(xml, substr):
+    try:
+        root = ET.fromstring(xml.strip())
+    except Exception:
+        return []
+    result = []
+    for n in root.iter("node"):
+        if n.get("clickable") == "true":
+            agg = "".join(
+                ((d.get("text") or "") + " " + (d.get("content-desc") or "")) for d in n.iter("node")
+            )
+            if substr in agg:
+                result.append((n, agg))
+    return result
+
+
+def save_shot(name):
+    with open(name, "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    print("saved", name)
+
+
+def run_instructions_flow():
+    """کتابخانه دستورالعمل‌ها → افزودن پیش‌نویس → نمایش PDF → تأیید مدیر → مهر تأیید سبز"""
+    xml = dump()
+    tile = None
+    for key in ("دستورالعمل‌ها", "دستورالعمل ها", "دستورالعمل"):
+        cands = find_clickables(xml, key)
+        if cands:
+            tile = cands[0][0]
+            break
+    if tile is None:
+        sh("adb", "shell", "input", "swipe", "540", "1500", "540", "900", "300")
+        time.sleep(1.5)
+        xml = dump()
+        cands = find_clickables(xml, "دستورالعمل")
+        if cands:
+            tile = cands[0][0]
+    if tile is None:
+        print("INSTRUCTIONS: quick tile not found")
+        return
+    tap(tile, pause=2.0)
+    xml = wait_for(lambda x: "دستورالعمل جدید" in x, 6, 2.0, "instructions screen")
+    save_shot("screenshot-instructions-list-empty.png")
+
+    add_btn = find_clickable_text(xml, "دستورالعمل جدید")
+    if add_btn is None:
+        print("INSTRUCTIONS: add button not found")
+        return
+    tap(add_btn, pause=1.5)
+    xml = wait_for(lambda x: "کتابخانه دستورالعمل‌های استاندارد" in x, 6, 1.5, "add chooser")
+    lib_opt = find_clickable_text(xml, "کتابخانه دستورالعمل‌های استاندارد")
+    if lib_opt is None:
+        print("INSTRUCTIONS: library option not found")
+        return
+    tap(lib_opt, pause=2.0)
+    xml = wait_for(lambda x: "INS-HSE-01" in x and "افزودن" in x, 8, 1.5, "library dialog")
+
+    add_item = None
+    try:
+        root = ET.fromstring(xml.strip())
+        for n in root.iter("node"):
+            if n.get("clickable") == "true":
+                agg = "".join((d.get("text") or "") for d in n.iter("node")).strip()
+                if agg == "افزودن":
+                    add_item = n
+                    break
+    except Exception:
+        pass
+    if add_item is None:
+        print("INSTRUCTIONS: library add button not found")
+        return
+    tap(add_item, pause=2.0)
+
+    xml = wait_for(lambda x: "INS-HSE-01" in x and "کتابخانه دستورالعمل‌های استاندارد" not in x, 8, 1.5, "draft added")
+    save_shot("screenshot-instructions-draft-list.png")
+
+    draft = find_clickable_text(xml, "INS-HSE-01")
+    if draft is None:
+        print("INSTRUCTIONS: draft card not found")
+        return
+    tap(draft, pause=2.0)
+
+    def pdf_ready(x):
+        return ("صفحه ۱ از" in x) and ("در حال آماده‌سازی" not in x)
+
+    xml = wait_for(pdf_ready, 12, 2.0, "draft pdf rendered")
+    time.sleep(1.0)
+    save_shot("screenshot-instruction-draft.png")
+
+    approve = None
+    for n, agg in find_clickables(xml, "تأیید و انتشار"):
+        if "درج مهر" in agg:
+            approve = n
+            break
+    if approve is None:
+        print("INSTRUCTIONS: approve button not found")
+        return
+    tap(approve, pause=1.5)
+    xml = wait_for(lambda x: "تأیید و انتشار دستورالعمل" in x, 5, 1.2, "approve confirm dialog")
+
+    confirm = None
+    try:
+        root = ET.fromstring(xml.strip())
+        for n in root.iter("node"):
+            if n.get("clickable") == "true":
+                agg = "".join((d.get("text") or "") for d in n.iter("node")).strip()
+                if agg == "تأیید و انتشار":
+                    confirm = n
+    except Exception:
+        pass
+    if confirm is None:
+        print("INSTRUCTIONS: confirm button not found")
+        return
+    tap(confirm, pause=2.5)
+
+    wait_for(lambda x: "دارای مهر تأیید سبز" in x, 10, 2.0, "approved state")
+    time.sleep(4.0)
+    xml = wait_for(pdf_ready, 12, 2.0, "approved pdf rendered")
+    time.sleep(1.0)
+    save_shot("screenshot-instruction-approved.png")
+
+    # اسکرول داخل PDF تا پایین صفحه اول و مهر تأیید سبز نمایان شود
+    sh("adb", "shell", "input", "swipe", "540", "1750", "540", "1050", "450")
+    time.sleep(2.0)
+    save_shot("screenshot-instruction-approved-seal.png")
+
+    # بازگشت به لیست دستورالعمل‌ها
+    sh("adb", "shell", "input", "keyevent", "4")
+    time.sleep(2.0)
+    save_shot("screenshot-instructions-list.png")
+    print("INSTRUCTIONS FLOW DONE")
+
+
 def main():
     xml = dump()
     if on_dashboard(xml):
@@ -157,6 +303,10 @@ def main():
     with open("screenshot-dashboard-bottom.png", "wb") as f:
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     print("dashboard bottom screenshot saved")
+    try:
+        run_instructions_flow()
+    except Exception as e:
+        print("INSTRUCTIONS FLOW ERROR:", e)
     return 0
 
 

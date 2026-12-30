@@ -210,12 +210,30 @@ data class InstructionEntity(
     val filePath: String = "",
     val fileUrl: String = "",
     val published: Boolean = false,
+    // فیلدهای قالب مستندات (بخش‌های ۱ تا ۷ و فراداده)
+    val keywords: String = "",
+    val purpose: String = "",
+    val scope: String = "",
+    val referencesText: String = "",
+    val definitionsText: String = "",
+    val responsibilitiesText: String = "",
+    val procedureText: String = "",
+    val attachmentsText: String = "",
+    val revisionNote: String = "ایجاد مدرک",
+    val approvalStatus: String = "DRAFT",
+    val approvedBy: String = "",
+    val approvedById: String = "",
+    val approvedAt: Long = 0,
     override val createdAt: Long,
     override val updatedAt: Long,
     override val createdBy: String,
     override val syncState: String = SyncState.SYNCED.name,
     override val version: Long = 1
-) : Syncable
+) : Syncable {
+    /** مهر تأیید سبز فقط برای دستورالعمل تأییدشده توسط مدیر درج می‌شود */
+    val isApproved: Boolean
+        get() = approvalStatus == ir.hse.system.core.data.model.InstructionStatus.APPROVED.name && approvedAt > 0
+}
 
 @Serializable
 @Entity(tableName = "instruction_reads", indices = [Index("instructionId"), Index("userId")])

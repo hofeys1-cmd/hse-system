@@ -212,13 +212,37 @@ class InstructionsViewModel(c: AppContainer) : SectionViewModel(c) {
     override val canEdit: Boolean
         get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_INSTRUCTIONS) } == true
 
+    /** تأیید و انتشار فقط توسط مدیر کل سیستم یا مدیر HSE انجام می‌شود */
+    val canApprove: Boolean
+        get() = user.value?.let { Role.from(it.role) in APPROVER_ROLES } == true
+
     val instructions = c.instructionRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun add(code: String, title: String, category: String, version: String, validUntil: Long, summary: String, body: String, publish: Boolean) {
+    fun save(existing: InstructionEntity?, input: InstructionInput, submit: Boolean) {
         viewModelScope.launch {
-            c.instructionRepo.add(requireUser(), code, title, category, version, validUntil, summary, body, "", publish)
+            val u = requireUser()
+            if (existing == null) c.instructionRepo.add(u, input, submit)
+            else c.instructionRepo.update(u, existing, input, submit)
         }
+    }
+
+    fun addFromLibrary(item: ir.hse.system.core.instructions.LibraryInstruction) {
+        viewModelScope.launch {
+            c.instructionRepo.add(requireUser(), item.toInput(), submitForApproval = false)
+        }
+    }
+
+    fun submitForApproval(instruction: InstructionEntity) {
+        viewModelScope.launch { c.instructionRepo.submitForApproval(requireUser(), instruction) }
+    }
+
+    fun approve(instruction: InstructionEntity) {
+        viewModelScope.launch { c.instructionRepo.approve(requireUser(), instruction) }
+    }
+
+    fun returnToDraft(instruction: InstructionEntity) {
+        viewModelScope.launch { c.instructionRepo.returnToDraft(requireUser(), instruction) }
     }
 
     fun delete(instruction: InstructionEntity) {
@@ -227,6 +251,16 @@ class InstructionsViewModel(c: AppContainer) : SectionViewModel(c) {
 
     fun markRead(instruction: InstructionEntity) {
         viewModelScope.launch { c.instructionRepo.markRead(requireUser(), instruction) }
+    }
+
+    fun checkRead(instruction: InstructionEntity, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(c.instructionRepo.isRead(requireUser().id, instruction.id))
+        }
+    }
+
+    companion object {
+        val APPROVER_ROLES = setOf(Role.SUPER_ADMIN, Role.HSE_MANAGER)
     }
 }
 
