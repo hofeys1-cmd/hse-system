@@ -105,11 +105,16 @@ def main():
     tap(eds[0])
     sh("adb", "shell", "input", "text", "admin")
     time.sleep(1.0)
+    # بستن کیبورد تا فیلد رمز عبور دوباره در نمای صفحه قرار بگیرد
+    sh("adb", "shell", "input", "keyevent", "4")
+    time.sleep(1.5)
 
     # رمز عبور
     xml = dump()
     eds = edits(xml)
-    pw = next((n for n in eds if n.get("password") == "true"), eds[-1] if len(eds) > 1 else None)
+    pw = next((n for n in eds if n.get("password") == "true"), None)
+    if pw is None and len(eds) > 1:
+        pw = eds[1]
     if pw is None:
         print("Password field not found")
         return 1
