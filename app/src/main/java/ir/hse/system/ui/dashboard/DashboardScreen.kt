@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -288,32 +289,35 @@ private fun StatBox(
     modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.height(118.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         border = BorderStroke(1.dp, Color(0xFFEDF2F7))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 13.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Text(
                     JalaliDate.toFa(value),
-                    color = HseColors.DarkBlue, fontSize = 25.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = Vazirmatn, lineHeight = 29.sp
+                    color = HseColors.DarkBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = Vazirmatn, lineHeight = 27.sp
                 )
                 Text(
-                    label, color = HseColors.DarkBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = Vazirmatn, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp
+                    label, color = HseColors.DarkBlue, fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                    fontFamily = Vazirmatn, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 if (trend != null) {
                     val up = trend >= 0
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            if (up) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
+                            if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
                             null,
                             tint = if (up) HseColors.BrightGreen else HseColors.RedBright,
                             modifier = Modifier.size(14.dp)
@@ -332,12 +336,12 @@ private fun StatBox(
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Box(
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(color),
+                modifier = Modifier.size(42.dp).clip(CircleShape).background(color),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(23.dp))
             }
         }
     }
@@ -360,7 +364,7 @@ private fun QuickAccessGrid(vm: DashboardViewModel, onOpen: (String) -> Unit) {
         QuickItem("گزارش‌ها", Icons.Rounded.BarChart, HseColors.BrightGreen, HseDestination.REPORTS, listOf(Permission.VIEW_REPORTS)),
         QuickItem("کنترل اسناد", Icons.Rounded.Folder, HseColors.TealBright, HseDestination.DOCUMENTS, listOf(Permission.VIEW_DOCS)),
         QuickItem("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.Amber, HseDestination.INSTRUCTIONS),
-        QuickItem("چک‌لیست‌ها", Icons.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS))
+        QuickItem("چک‌لیست‌ها", Icons.AutoMirrored.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS))
     )
     val items = all.filter { item ->
         item.permissions.isEmpty() || item.permissions.any { vm.hasPermission(it) }
@@ -477,12 +481,12 @@ private fun ActivityRow(log: ActivityLogEntity) {
 private fun activityStyle(action: String): Pair<ImageVector, Color> = when {
     action.contains("گزارش") -> Icons.Rounded.HealthAndSafety to HseColors.SafetyGreen
     action.contains("دستورالعمل") -> Icons.Rounded.Description to HseColors.SkyBlue
-    action.contains("چک‌لیست") || action.contains("چک لیست") -> Icons.Rounded.Assignment to HseColors.BrightGreen
+    action.contains("چک‌لیست") || action.contains("چک لیست") -> Icons.AutoMirrored.Rounded.Assignment to HseColors.BrightGreen
     action.contains("سند") -> Icons.Rounded.Folder to HseColors.TealBright
     action.contains("آتش") || action.contains("تجهیز") -> Icons.Rounded.FireExtinguisher to HseColors.RedBright
     action.contains("بهداری") -> Icons.Rounded.MedicalServices to HseColors.RedBright
     action.contains("پدافند") -> Icons.Rounded.GppGood to HseColors.SkyBlue
     action.contains("رمز") || action.contains("کاربر") || action.contains("نقش") -> Icons.Rounded.Person to HseColors.Violet
-    action.contains("ورود") || action.contains("خروج") -> Icons.Rounded.Login to HseColors.SkyBlue
+    action.contains("ورود") || action.contains("خروج") -> Icons.AutoMirrored.Rounded.Login to HseColors.SkyBlue
     else -> Icons.Rounded.Notifications to HseColors.OrgBlue
 }

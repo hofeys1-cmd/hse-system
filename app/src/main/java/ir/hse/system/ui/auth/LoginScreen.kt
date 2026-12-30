@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -200,7 +201,7 @@ fun LoginScreen(vm: LoginViewModel) {
                                         modifier = Modifier.size(22.dp)
                                     )
                                 } else {
-                                    Icon(Icons.Rounded.Login, null, modifier = Modifier.size(21.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.Login, null, modifier = Modifier.size(21.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("ورود به سامانه", fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn)
                                 }
