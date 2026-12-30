@@ -405,9 +405,10 @@ private fun QuickTile(item: QuickItem, modifier: Modifier = Modifier, onClick: (
             Icon(item.icon, null, tint = item.color, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(7.dp))
             Text(
-                item.label, color = HseColors.DarkBlue, fontSize = 10.5.sp,
+                item.label, color = HseColors.DarkBlue, fontSize = 10.sp,
                 fontWeight = FontWeight.Bold, fontFamily = Vazirmatn,
-                textAlign = TextAlign.Center, lineHeight = 14.sp, maxLines = 2
+                textAlign = TextAlign.Center, lineHeight = 13.5.sp, maxLines = 1,
+                softWrap = false, overflow = TextOverflow.Visible
             )
         }
     }

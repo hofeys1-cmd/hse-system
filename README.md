@@ -11,14 +11,14 @@
 صفحه ورود (اجراشده روی امولاتور ابری GitHub Actions):
 
 <p align="center">
-  <img src="docs/screenshots/login-screen.png" width="320" alt="صفحه ورود سامانه">
-  <img src="docs/screenshots/login.png" width="320" alt="اعلان مجوز هنگام اولین اجرا">
+  <img src="docs/screenshots/login-screen.png" width="300" alt="صفحه ورود سامانه">
 </p>
 
 داشبورد پس از ورود ابری (روی همان امولاتور):
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" width="320" alt="داشبورد سامانه">
+  <img src="docs/screenshots/dashboard.png" width="300" alt="داشبورد سامانه">
+  <img src="docs/screenshots/dashboard-bottom.png" width="300" alt="دسترسی سریع و آخرین فعالیت‌ها">
 </p>
 
 ## معماری
