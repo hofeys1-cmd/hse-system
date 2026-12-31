@@ -8,6 +8,7 @@ import ir.hse.system.core.data.repository.BackupManager
 import ir.hse.system.core.data.repository.ChecklistRepository
 import ir.hse.system.core.data.repository.DefenseRepository
 import ir.hse.system.core.data.repository.DocumentRepository
+import ir.hse.system.core.data.repository.AccountRequestRepository
 import ir.hse.system.core.data.repository.EnvironmentRepository
 import ir.hse.system.core.data.repository.FireRepository
 import ir.hse.system.core.data.repository.HseRepository
@@ -44,6 +45,7 @@ class AppContainer private constructor(private val appContext: Context) {
     val fireRepo = FireRepository(db, syncEngine)
     val defenseRepo = DefenseRepository(db, syncEngine)
     val envRepo = EnvironmentRepository(db, syncEngine)
+    val requestRepo = AccountRequestRepository(db, syncEngine, auth)
     val checklistRepo = ChecklistRepository(db, syncEngine, notifier)
     val docRepo = DocumentRepository(db, syncEngine)
     val instructionRepo = InstructionRepository(db, syncEngine, notifier)

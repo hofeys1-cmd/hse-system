@@ -139,6 +139,19 @@ enum class ApprovalStatus(val fa: String) {
     companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: PENDING }
 }
 
+/** نوع درخواست ثبت‌شده از صفحه ورود برای مدیر کل سیستم */
+enum class RequestKind(val fa: String) {
+    ACCOUNT("ایجاد حساب کاربری"),
+    PASSWORD_RESET("بازیابی رمز عبور");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: ACCOUNT }
+}
+
+/** وضعیت بررسی درخواست توسط مدیر کل سیستم */
+enum class RequestStatus(val fa: String) {
+    PENDING("در انتظار بررسی"), APPROVED("تأیید شده"), REJECTED("رد شده");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: PENDING }
+}
+
 enum class SyncOpType { UPSERT, DELETE }
 
 /** دسته‌بندی‌های پیش‌فرض برای فیلترها */

@@ -333,6 +333,12 @@ class UsersViewModel(c: AppContainer) : SectionViewModel(c) {
     val logs = c.db.logDao().observeRecent(100)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val requests = c.db.accountRequestDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pendingRequests = c.db.accountRequestDao().observePendingCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val syncOps = c.db.syncOpDao().observeFinished()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -359,5 +365,26 @@ class UsersViewModel(c: AppContainer) : SectionViewModel(c) {
             val (temp, error) = c.auth.resetPassword(requireUser(), user)
             onResult(if (temp.isNotBlank()) temp else error)
         }
+    }
+
+    /** تأیید درخواست ایجاد حساب: نتیجه (رمز موقت، پیام خطا) */
+    fun approveAccountRequest(request: AccountRequestEntity, role: Role, onResult: (String, String) -> Unit) {
+        viewModelScope.launch {
+            val (temp, error) = c.requestRepo.approveAccountRequest(requireUser(), request, role)
+            onResult(temp, error)
+        }
+    }
+
+    /** تأیید درخواست بازیابی رمز: نتیجه (رمز موقت، پیام خطا) */
+    fun approvePasswordResetRequest(request: AccountRequestEntity, onResult: (String, String) -> Unit) {
+        viewModelScope.launch {
+            val (temp, error) = c.requestRepo.approvePasswordResetRequest(requireUser(), request)
+            onResult(temp, error)
+        }
+    }
+
+    /** رد درخواست با ذکر دلیل */
+    fun rejectRequest(request: AccountRequestEntity, reason: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch { onResult(c.requestRepo.rejectRequest(requireUser(), request, reason)) }
     }
 }

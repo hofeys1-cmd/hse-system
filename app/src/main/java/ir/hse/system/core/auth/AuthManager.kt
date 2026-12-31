@@ -4,19 +4,25 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import ir.hse.system.core.data.db.AccountRequestEntity
 import ir.hse.system.core.data.db.ActivityLogEntity
 import ir.hse.system.core.data.db.HseDatabase
 import ir.hse.system.core.data.db.UserEntity
+import ir.hse.system.core.data.model.RequestKind
+import ir.hse.system.core.data.model.RequestStatus
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.data.model.SyncState
 import ir.hse.system.core.sync.Cloud
 import ir.hse.system.core.sync.Collections
 import ir.hse.system.core.sync.SyncEngine
 import ir.hse.system.core.sync.mapToJsonObject
+import ir.hse.system.core.sync.setJsonField
 import ir.hse.system.core.sync.syncJson
+import ir.hse.system.core.sync.toFirestoreMap
 import ir.hse.system.core.util.PasswordHasher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 
 /** نتیجه ورود */
@@ -129,41 +135,61 @@ class AuthManager(
     /** کاربری که ورود بیومتریک برایش روی این دستگاه فعال شده است */
     suspend fun biometricUserId(): String = session.biometricUserId.first()
 
-    /** ثبت درخواست بازیابی رمز عبور (توسط کاربر در صفحه ورود) */
+    /** ثبت درخواست بازیابی رمز عبور (توسط کاربر در صفحه ورود؛ در صف بررسی مدیر کل سیستم) */
     suspend fun requestPasswordReset(identifier: String): String {
         val login = identifier.trim()
+        if (!USERNAME_REGEX.matches(login)) {
+            return "نام کاربری یا شماره موبایل را درست وارد کنید (فقط حروف لاتین، رقم، نقطه و زیرخط)"
+        }
         val user = dao.findByLogin(login)
+        val name = (user?.fullName ?: login).takeIf { it.length >= 3 } ?: "کاربر $login"
         db.logDao().insert(
             ActivityLogEntity(
                 id = UUID.randomUUID().toString(),
                 userId = user?.id ?: "guest",
-                userName = user?.fullName ?: login,
+                userName = name,
                 action = "درخواست بازیابی رمز عبور",
                 detail = "کاربر «$login» درخواست بازیابی رمز عبور ثبت کرد",
                 timestamp = System.currentTimeMillis(),
                 synced = false
             )
         )
-        return if (Cloud.configured)
-            "درخواست شما ثبت شد. بازیابی رمز در حالت ابری توسط مدیر سامانه انجام می‌شود؛ لطفاً با مدیر سامانه تماس بگیرید تا رمز موقت برای شما صادر شود."
-        else
-            "درخواست شما ثبت شد. مدیر سامانه می‌تواند از بخش «مدیریت کاربران ← بازیابی رمز» برای شما رمز موقت صادر کند."
+        if (db.accountRequestDao().pendingByUsername(login) != null) {
+            return "درخواست شما قبلاً ثبت شده و در انتظار بررسی مدیر کل سیستم است."
+        }
+        submitRequest(
+            kind = RequestKind.PASSWORD_RESET,
+            fullName = name,
+            username = login,
+            phone = user?.phone.orEmpty(),
+            role = user?.let { Role.from(it.role) } ?: Role.USER,
+            note = ""
+        )
+        return "درخواست شما برای مدیر کل سیستم ثبت شد. پس از بررسی، رمز موقت از طریق مدیر کل به شما اعلام می‌شود."
     }
 
-    /** ثبت درخواست ایجاد حساب کاربری جدید (ثبت‌نام توسط مدیر سامانه انجام می‌شود) */
+    /** ثبت درخواست ایجاد حساب کاربری جدید (در صف بررسی مدیر کل سیستم) */
     suspend fun requestAccount(
         fullName: String, username: String, phone: String, requestedRole: Role, note: String
     ): Pair<Boolean, String> {
         val uname = username.trim()
         val name = fullName.trim()
+        val mobile = phone.trim()
+        val description = note.trim()
         if (name.length < 3) return false to "نام و نام خانوادگی را کامل وارد کنید"
+        if (name.length > 80) return false to "نام و نام خانوادگی حداکثر ۸۰ کاراکتر است"
         if (!USERNAME_REGEX.matches(uname)) return false to "نام کاربری فقط با حروف لاتین، رقم، نقطه و زیرخط (حداقل ۳ کاراکتر)"
+        if (mobile.length > 20) return false to "شماره موبایل معتبر نیست"
+        if (description.length > 500) return false to "توضیح حداکثر ۵۰۰ کاراکتر است"
         if (requestedRole == Role.SUPER_ADMIN) return false to "این نقش فقط توسط مدیر کل سیستم قابل تعیین است"
         if (dao.findByLogin(uname) != null) {
             return false to "این نام کاربری قبلاً ثبت شده است؛ اگر رمز را فراموش کرده‌اید از «فراموشی رمز عبور» استفاده کنید"
         }
-        val detail = "نام: $name | نام کاربری: $uname | موبایل: ${phone.trim().ifBlank { "—" }} | نقش درخواستی: ${requestedRole.fa}" +
-                (if (note.isBlank()) "" else " | توضیح: ${note.trim()}")
+        if (db.accountRequestDao().pendingByUsername(uname) != null) {
+            return false to "درخواست حساب برای این نام کاربری قبلاً ثبت شده و در انتظار بررسی مدیر کل سیستم است"
+        }
+        val detail = "نام: $name | نام کاربری: $uname | موبایل: ${mobile.ifBlank { "—" }} | نقش درخواستی: ${requestedRole.fa}" +
+                (if (description.isBlank()) "" else " | توضیح: $description")
         db.logDao().insert(
             ActivityLogEntity(
                 id = UUID.randomUUID().toString(),
@@ -175,11 +201,53 @@ class AuthManager(
                 synced = false
             )
         )
-        val msg = if (Cloud.configured)
-            "درخواست شما ثبت شد. مدیر سامانه نام کاربری «$uname» را ایجاد و رمز موقت را به شما اعلام می‌کند."
-        else
-            "درخواست شما ثبت شد. مدیر سامانه از بخش «مدیریت کاربران» حساب شما را ایجاد و رمز موقت را اعلام می‌کند."
-        return true to msg
+        submitRequest(RequestKind.ACCOUNT, name, uname, mobile, requestedRole, description)
+        return true to "درخواست شما ثبت شد و برای مدیر کل سیستم ارسال شد. پس از تأیید مدیر کل، نام کاربری و رمز موقت به شما اعلام می‌شود."
+    }
+
+    /**
+     * ثبت درخواست: ذخیره محلی + ارسال مستقیم به Firestore در حالت ابری.
+     * درخواست از صفحه ورود (بدون ورود) ثبت می‌شود؛ اگر ارسال مستقیم ممکن نباشد، در صف ارسال قرار می‌گیرد.
+     */
+    private suspend fun submitRequest(
+        kind: RequestKind, fullName: String, username: String, phone: String, role: Role, note: String
+    ) {
+        val now = System.currentTimeMillis()
+        val request = AccountRequestEntity(
+            id = UUID.randomUUID().toString(),
+            kind = kind.name,
+            fullName = fullName,
+            username = username,
+            phone = phone,
+            requestedRole = role.name,
+            note = note,
+            status = RequestStatus.PENDING.name,
+            createdAt = now,
+            updatedAt = now,
+            createdBy = username,
+            syncState = if (Cloud.configured) SyncState.PENDING.name else SyncState.SYNCED.name
+        )
+        db.accountRequestDao().upsert(request)
+        if (!Cloud.configured) return
+        val collection = syncEngine.collection(Collections.ACCOUNT_REQUESTS) ?: return
+        val firestore = Cloud.db
+        if (firestore == null) {
+            syncEngine.enqueueUpsert(collection, request, 0)
+            return
+        }
+        val pushed = try {
+            val payload = setJsonField(collection.serialize(request), "syncState", SyncState.SYNCED.name)
+            firestore.collection(Collections.ACCOUNT_REQUESTS).document(request.id)
+                .set(syncJson.parseToJsonElement(payload).jsonObject.toFirestoreMap()).await()
+            true
+        } catch (e: Exception) {
+            false
+        }
+        if (pushed) {
+            db.accountRequestDao().setSyncState(request.id, SyncState.SYNCED.name)
+        } else {
+            syncEngine.enqueueUpsert(collection, request, 0)
+        }
     }
 
     /** ورود با اثر انگشت برای کاربری که قبلاً روی این دستگاه فعال کرده است */

@@ -28,7 +28,12 @@ service cloud.firestore {
         : 'USER';
     }
 
-    function isSuperAdmin() { return role() == 'SUPER_ADMIN'; }
+    function isSuperAdmin() {
+      return role() == 'SUPER_ADMIN'
+        || (signedIn()
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'SUPER_ADMIN');
+    }
     function isHseManager() { return role() == 'HSE_MANAGER'; }
     function isMedicalManager() { return role() == 'MEDICAL_MANAGER'; }
     function isFireManager() { return role() == 'FIRE_MANAGER'; }
@@ -147,6 +152,42 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    // ---------- درخواست‌های حساب کاربری و بازیابی رمز ----------
+    // ثبت درخواست از صفحه ورود (حتی بدون ورود) مجاز است، اما فقط با ساختار
+    // محدود و وضعیت PENDING. هیچ رمز یا رمز موقتی در درخواست ذخیره نمی‌شود.
+    // خواندن، تأیید/رد و حذف فقط برای مدیر کل سیستم مجاز است.
+    match /account_requests/{requestId} {
+      function validNewRequest() {
+        let d = request.resource.data;
+        return d.keys().hasOnly([
+            'id', 'kind', 'fullName', 'username', 'phone', 'requestedRole', 'note',
+            'status', 'reviewNote', 'reviewedBy', 'reviewedByName', 'reviewedAt',
+            'linkedUserId', 'createdAt', 'updatedAt', 'createdBy', 'syncState', 'version'
+          ])
+          && d.id == requestId
+          && d.kind in ['ACCOUNT', 'PASSWORD_RESET']
+          && d.status == 'PENDING'
+          && (d.requestedRole in ['USER', 'INSPECTOR', 'HSE_MANAGER', 'FIRE_MANAGER',
+                                  'MEDICAL_MANAGER', 'DEFENSE_MANAGER', 'ENV_MANAGER', 'DOC_CONTROL']
+              || (d.kind == 'PASSWORD_RESET' && d.requestedRole == 'SUPER_ADMIN'))
+          && d.username is string && d.username.matches('^[A-Za-z0-9._]{3,32}$')
+          && d.fullName is string && d.fullName.size() >= 3 && d.fullName.size() <= 80
+          && d.phone is string && d.phone.size() <= 20
+          && d.note is string && d.note.size() <= 500
+          && d.reviewNote == ''
+          && d.reviewedBy == ''
+          && d.reviewedByName == ''
+          && d.reviewedAt == 0
+          && d.linkedUserId == ''
+          && d.version == 1
+          && d.createdAt is number
+          && d.updatedAt is number
+          && d.syncState is string;
+      }
+      allow create: if validNewRequest();
+      allow read, update, delete: if signedIn() && isSuperAdmin();
     }
 
     // ---------- تاریخچه فعالیت ----------

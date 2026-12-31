@@ -496,6 +496,7 @@ class SyncEngine(
         is ir.hse.system.core.data.db.DocumentEntity -> "${entity.docNumber} - ${entity.title}"
         is ir.hse.system.core.data.db.InstructionEntity -> "${entity.code} - ${entity.title}"
         is ir.hse.system.core.data.db.InstructionReadEntity -> entity.instructionCode
+        is ir.hse.system.core.data.db.AccountRequestEntity -> "درخواست ${entity.username}"
         else -> entity.id
     }
 
@@ -511,6 +512,7 @@ class SyncEngine(
         is ir.hse.system.core.data.db.InstructionEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.InstructionReadEntity -> entity.copy(updatedAt = time)
         is ir.hse.system.core.data.db.UserEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
+        is ir.hse.system.core.data.db.AccountRequestEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         else -> entity
     }
 

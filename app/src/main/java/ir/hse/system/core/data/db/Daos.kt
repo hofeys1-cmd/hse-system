@@ -558,3 +558,36 @@ interface RecycleBinDao {
     @Query("DELETE FROM recycle_bin WHERE deletedAt < :threshold")
     suspend fun purgeOlderThan(threshold: Long)
 }
+
+@Dao
+interface AccountRequestDao {
+    @Query("SELECT * FROM account_requests ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<AccountRequestEntity>>
+
+    @Query("SELECT COUNT(*) FROM account_requests WHERE status = 'PENDING'")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT * FROM account_requests WHERE id = :id")
+    suspend fun byId(id: String): AccountRequestEntity?
+
+    @Query("SELECT * FROM account_requests WHERE username = :username AND status = 'PENDING' LIMIT 1")
+    suspend fun pendingByUsername(username: String): AccountRequestEntity?
+
+    @Query("SELECT * FROM account_requests WHERE syncState != 'SYNCED'")
+    suspend fun pending(): List<AccountRequestEntity>
+
+    @Query("SELECT * FROM account_requests")
+    suspend fun all(): List<AccountRequestEntity>
+
+    @Upsert
+    suspend fun upsert(request: AccountRequestEntity)
+
+    @Upsert
+    suspend fun upsertAll(requests: List<AccountRequestEntity>)
+
+    @Query("UPDATE account_requests SET syncState = :state WHERE id = :id")
+    suspend fun setSyncState(id: String, state: String)
+
+    @Query("DELETE FROM account_requests WHERE id = :id")
+    suspend fun delete(id: String)
+}

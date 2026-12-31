@@ -323,3 +323,31 @@ data class RecycleBinEntity(
     val deletedBy: String,
     val deletedByName: String
 )
+
+/*
+ * درخواست حساب کاربری / بازیابی رمز که از صفحه ورود ثبت می‌شود و مدیر کل سیستم آن را بررسی می‌کند.
+ * نکته امنیتی: هیچ رمز یا رمز موقتی در این رکورد ذخیره یا به ابر ارسال نمی‌شود؛ رمز موقت فقط پس از
+ * تأیید مدیر تولید و یک‌بار به او نمایش داده می‌شود.
+ */
+@Serializable
+@Entity(tableName = "account_requests")
+data class AccountRequestEntity(
+    @PrimaryKey override val id: String,
+    val kind: String = "ACCOUNT",           // RequestKind: ACCOUNT | PASSWORD_RESET
+    val fullName: String,
+    val username: String,
+    val phone: String = "",
+    val requestedRole: String = "USER",
+    val note: String = "",
+    val status: String = "PENDING",         // RequestStatus: PENDING | APPROVED | REJECTED
+    val reviewNote: String = "",
+    val reviewedBy: String = "",
+    val reviewedByName: String = "",
+    val reviewedAt: Long = 0,
+    val linkedUserId: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String = "",
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable

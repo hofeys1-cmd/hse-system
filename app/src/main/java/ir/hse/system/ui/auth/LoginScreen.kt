@@ -552,7 +552,7 @@ private fun ForgotPasswordDialog(vm: LoginViewModel, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!sent) {
                     Text(
-                        "نام کاربری یا شماره موبایل خود را وارد کنید تا درخواست بازیابی رمز برای مدیر سامانه ثبت شود.",
+                        "نام کاربری یا شماره موبایل خود را وارد کنید تا درخواست بازیابی رمز برای مدیر کل سیستم ثبت شود. پس از تأیید، رمز موقت از طریق مدیر کل به شما اعلام می‌شود.",
                         fontFamily = Vazirmatn, fontSize = 12.5.sp, color = HseColors.TextSecondary, lineHeight = 20.sp
                     )
                     LoginField(
@@ -619,7 +619,7 @@ private fun RegisterDialog(vm: LoginViewModel, onDismiss: () -> Unit) {
             ) {
                 if (!done) {
                     Text(
-                        "حساب‌های کاربری توسط مدیر سامانه ایجاد می‌شوند. فرم زیر را تکمیل کنید تا درخواست شما برای مدیر ثبت شود.",
+                        "حساب‌های کاربری پس از تأیید مدیر کل سیستم ایجاد می‌شوند. فرم زیر را تکمیل کنید تا درخواست شما در صف بررسی مدیر کل قرار گیرد؛ پس از تأیید، نام کاربری و رمز موقت به شما اعلام می‌شود.",
                         fontFamily = Vazirmatn, fontSize = 12.sp, color = HseColors.TextSecondary, lineHeight = 19.sp
                     )
                     LoginField(

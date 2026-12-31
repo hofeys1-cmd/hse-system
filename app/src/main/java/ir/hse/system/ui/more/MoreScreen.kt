@@ -37,6 +37,7 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
     }
     val user by container.db.userDao().observeById(userId ?: "").collectAsState(null)
     val sync by container.syncEngine.state.collectAsState()
+    val pendingRequests by container.db.accountRequestDao().observePendingCount().collectAsState(0)
 
     val role = user?.let { ir.hse.system.core.data.model.Role.from(it.role) }
     val permissions = role?.let { ir.hse.system.core.data.model.RolePermissions.of(it) } ?: emptySet()
@@ -112,6 +113,13 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (item.route == HseDestination.USERS && pendingRequests > 0) {
+                        Badge(
+                            containerColor = HseColors.DangerRed,
+                            contentColor = Color.White
+                        ) { Text(ir.hse.system.core.util.JalaliDate.toFa(pendingRequests)) }
+                        Spacer(Modifier.width(8.dp))
                     }
                     Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
