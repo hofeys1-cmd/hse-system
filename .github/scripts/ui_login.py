@@ -232,6 +232,49 @@ def run_instructions_flow():
     print("INSTRUCTIONS FLOW DONE")
 
 
+def run_admin_flow():
+    """بررسی پنل مدیر کل: منوی بیشتر → مدیریت کاربران (آمار/جستجو) → تب درخواست‌ها"""
+    # پایان جریان دستورالعمل در صفحه جزئیات است؛ بازگشت به داشبورد
+    for _ in range(5):
+        xml = dump()
+        if on_dashboard(xml):
+            break
+        sh("adb", "shell", "input", "keyevent", "4")
+        time.sleep(1.8)
+    xml = dump()
+    more = find_clickable_text(xml, "بیشتر")
+    if more is None:
+        print("ADMIN: more tab not found")
+        return
+    tap(more, pause=2.0)
+    xml = wait_for(lambda x: "مدیریت کاربران" in x, 8, 1.5, "more screen")
+    users_item = find_clickable_text(xml, "مدیریت کاربران")
+    if users_item is None:
+        print("ADMIN: users item not found")
+        return
+    tap(users_item, pause=2.0)
+    xml = wait_for(lambda x: "تاریخچه فعالیت" in x, 8, 1.5, "users screen")
+    save_shot("screenshot-admin-users.png")
+
+    tab = None
+    for key in ("درخواست\u200cها", "درخواست ها", "درخواست"):
+        for n, agg in find_clickables(xml, key):
+            if "تاریخچه" not in agg and "کاربران" not in agg:
+                tab = n
+                break
+        if tab is not None:
+            break
+    if tab is None:
+        print("ADMIN: requests tab not found")
+        return
+    tap(tab, pause=2.0)
+    xml = wait_for(lambda x: "در انتظار بررسی" in x, 6, 1.5, "requests tab")
+    time.sleep(0.8)
+    save_shot("screenshot-admin-requests.png")
+    print("ADMIN REQUESTS TAB VISIBLE:", ("در انتظار بررسی" in xml) or ("درخواست" in xml))
+    print("ADMIN FLOW DONE")
+
+
 def main():
     xml = dump()
     if on_dashboard(xml):
@@ -309,6 +352,10 @@ def main():
         run_instructions_flow()
     except Exception as e:
         print("INSTRUCTIONS FLOW ERROR:", e)
+    try:
+        run_admin_flow()
+    except Exception as e:
+        print("ADMIN FLOW ERROR:", e)
     return 0
 
 
