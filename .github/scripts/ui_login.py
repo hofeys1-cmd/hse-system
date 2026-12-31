@@ -78,10 +78,13 @@ def find_clickable_text(xml, substr):
 
 def on_dashboard(xml):
     # نکته: bool(عنصر XML بدون فرزند) در ElementTree برابر False است؛ پس صریح با is not None بررسی می‌شود
-    return any(
+    if any(
         find_text(xml, key) is not None
         for key in ("دسترسی سریع", "خوش آمدید", "آخرین فعالیت")
-    )
+    ):
+        return True
+    # صفحه اول داشبورد بازطراحی‌شده: نوار پایین (خانه/گزارش‌ها/تنظیمات/بیشتر) فقط پس از ورود دیده می‌شود
+    return ("خانه" in xml) and ("گزارش‌ها" in xml) and ("تنظیمات" in xml)
 
 
 def wait_for(pred, attempts=10, interval=2.0, label=""):
@@ -275,6 +278,60 @@ def run_admin_flow():
     print("ADMIN FLOW DONE")
 
 
+def run_fmea_flow():
+    """بررسی بخش ارزیابی ریسک FMEA: منوی بیشتر → صفحه FMEA → فرم افزودن ردیف → همیار هوشمند"""
+    # پایان پنل کاربران؛ بازگشت به منوی بیشتر
+    tap_back()
+    xml = dump()
+    fmea_item = find_clickable_text(xml, "ارزیابی ریسک FMEA")
+    tries = 0
+    while fmea_item is None and tries < 6:
+        sh("adb", "shell", "input", "swipe", "540", "1700", "540", "700", "400")
+        time.sleep(1.6)
+        xml = dump()
+        fmea_item = find_clickable_text(xml, "ارزیابی ریسک FMEA")
+        tries += 1
+    if fmea_item is None:
+        print("FMEA: menu item not found")
+        return
+    tap(fmea_item, pause=2.0)
+    xml = wait_for(lambda x: "کاربرگ رسمی PDF" in x, 10, 2.0, "fmea screen")
+    time.sleep(0.8)
+    save_shot("screenshot-fmea.png")
+    print("FMEA SCREEN VISIBLE:", "کاربرگ رسمی PDF" in xml)
+
+    add = find_clickable_text(xml, "افزودن ردیف FMEA")
+    if add is None:
+        print("FMEA: add button not found")
+        return
+    tap(add, pause=2.0)
+    xml = wait_for(lambda x: "همیار هوشمند FMEA" in x, 8, 1.5, "fmea form")
+    time.sleep(0.6)
+    save_shot("screenshot-fmea-form.png")
+
+    assistant_btn = find_clickable_text(xml, "دریافت پیشنهاد از همیار ارزیابی ریسک")
+    if assistant_btn is None:
+        print("FMEA: assistant button not found")
+    else:
+        tap(assistant_btn, pause=2.0)
+        xml = wait_for(lambda x: "حالت همیار:" in x, 8, 1.5, "fmea assistant dialog")
+        time.sleep(0.6)
+        save_shot("screenshot-fmea-assistant.png")
+        close_btn = find_clickable_text(xml, "بستن")
+        if close_btn is not None:
+            tap(close_btn, pause=1.2)
+
+    # بستن فرم و بازگشت
+    sh("adb", "shell", "input", "keyevent", "4")
+    time.sleep(1.5)
+    sh("adb", "shell", "input", "keyevent", "4")
+    time.sleep(1.5)
+    xml = dump()
+    if "کاربرگ رسمی PDF" in xml:
+        tap_back()
+    print("FMEA FLOW DONE")
+
+
 def main():
     xml = dump()
     if on_dashboard(xml):
@@ -356,6 +413,10 @@ def main():
         run_admin_flow()
     except Exception as e:
         print("ADMIN FLOW ERROR:", e)
+    try:
+        run_fmea_flow()
+    except Exception as e:
+        print("FMEA FLOW ERROR:", e)
     return 0
 
 
