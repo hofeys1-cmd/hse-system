@@ -4,6 +4,7 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.functions.FirebaseFunctionsException
 import ir.hse.system.core.data.db.AccountRequestEntity
 import ir.hse.system.core.data.db.ActivityLogEntity
 import ir.hse.system.core.data.db.HseDatabase
@@ -360,10 +361,10 @@ class AuthManager(
     suspend fun resetPassword(byAdmin: UserEntity, user: UserEntity): Pair<String, String> {
         val temp = (100000..999999).random().toString()
         if (Cloud.configured) {
-            val ok = callFunction(
+            val (ok, serverError) = callFunctionDetailed(
                 "resetUserPassword", mapOf("id" to user.id, "password" to temp)
             )
-            if (!ok) return "" to "ارتباط با سرور برقرار نشد؛ برای بازیابی رمز به اینترنت نیاز است"
+            if (!ok) return "" to serverError
         }
         val salt = PasswordHasher.newSalt()
         dao.updatePassword(user.id, PasswordHasher.hash(temp, salt), salt, true, System.currentTimeMillis())
@@ -405,7 +406,7 @@ class AuthManager(
         )
 
         if (Cloud.configured) {
-            val ok = callFunction(
+            val (ok, serverError) = callFunctionDetailed(
                 "createUser",
                 mapOf(
                     "id" to user.id, "username" to uname, "fullName" to user.fullName,
@@ -413,7 +414,7 @@ class AuthManager(
                     "mustChangePassword" to mustChange
                 )
             )
-            if (!ok) return false to "ایجاد کاربر در سرور انجام نشد؛ به اینترنت نیاز است یا نام کاربری در سرور تکراری است"
+            if (!ok) return false to serverError
             dao.upsert(user)
         } else {
             val salt = PasswordHasher.newSalt()
@@ -448,12 +449,37 @@ class AuthManager(
         return true
     }
 
-    private suspend fun callFunction(name: String, data: Map<String, Any?>): Boolean {
+    private suspend fun callFunction(name: String, data: Map<String, Any?>): Boolean =
+        callFunctionDetailed(name, data).first
+
+    /** اجرای Cloud Function با تشخیص دقیق خطا (مستقرنشدن توابع، تداخل نام کاربری، شبکه و…) */
+    private suspend fun callFunctionDetailed(name: String, data: Map<String, Any?>): Pair<Boolean, String> {
+        val functions = Cloud.functions ?: return true to ""
         return try {
-            Cloud.functions?.getHttpsCallable(name)?.call(data)?.await()
-            true
+            functions.getHttpsCallable(name).call(data).await()
+            true to ""
+        } catch (e: FirebaseFunctionsException) {
+            false to when (e.code) {
+                FirebaseFunctionsException.Code.NOT_FOUND,
+                FirebaseFunctionsException.Code.UNIMPLEMENTED ->
+                    "توابع ابری (Cloud Functions) روی سرور مستقر نشده‌اند؛ برای عملیات مدیریت کاربران در حالت ابری باید پلن Blaze فعال و توابع مستقر شوند (یا کاربر در Firebase Console ساخته شود)"
+                FirebaseFunctionsException.Code.ALREADY_EXISTS ->
+                    "این نام کاربری در سرور Firebase قبلاً ثبت شده است"
+                FirebaseFunctionsException.Code.PERMISSION_DENIED ->
+                    "فقط مدیر کل سیستم مجاز به این عملیات است"
+                FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                    "نشست شما منقضی شده است؛ دوباره وارد شوید"
+                FirebaseFunctionsException.Code.INVALID_ARGUMENT ->
+                    "داده‌های ورودی نامعتبر است"
+                FirebaseFunctionsException.Code.UNAVAILABLE,
+                FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
+                    "ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید"
+                else -> "خطای سرور: ${e.message ?: e.code}"
+            }
+        } catch (e: FirebaseNetworkException) {
+            false to "ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید"
         } catch (e: Exception) {
-            false
+            false to "عملیات روی سرور انجام نشد؛ اتصال اینترنت را بررسی کنید"
         }
     }
 
