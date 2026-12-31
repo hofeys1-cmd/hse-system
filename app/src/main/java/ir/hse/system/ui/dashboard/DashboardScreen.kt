@@ -317,6 +317,18 @@ private fun StatsGrid(stats: DashboardStats, onOpen: (String) -> Unit) {
                 trend = null, modifier = Modifier.weight(1f)
             ) { onOpen(HseDestination.FIRE) }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox(
+                icon = Icons.Rounded.Assessment, color = HseColors.TealBright,
+                value = stats.fmeaRisks, label = "ارزیابی‌های ریسک FMEA",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.FMEA) }
+            StatBox(
+                icon = Icons.Rounded.WarningAmber, color = HseColors.RedBright,
+                value = stats.fmeaHigh, label = "ریسک‌های با اولویت بالا",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.FMEA) }
+        }
     }
 }
 

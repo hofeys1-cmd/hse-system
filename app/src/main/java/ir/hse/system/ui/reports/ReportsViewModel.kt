@@ -8,13 +8,17 @@ import ir.hse.system.core.data.db.*
 import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.data.model.RolePermissions
+import ir.hse.system.core.fmea.FmeaSummary
 import ir.hse.system.core.util.ExportTable
 import ir.hse.system.core.util.JalaliDate
 import ir.hse.system.core.util.ReportExporter
 import ir.hse.system.di.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -43,6 +47,11 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
 
     val canExport: Boolean
         get() = _user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EXPORT_REPORTS) } == true
+
+    /** نسخه واکنشی مجوز خروجی برای Compose (بارگذاری کاربر غیرهمگام است) */
+    val canExportFlow: StateFlow<Boolean> = _user
+        .map { canExport }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         viewModelScope.launch {
@@ -86,6 +95,8 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
             val docs = c.db.docDao().countBetween(range.from, range.to)
             val ins = c.db.instructionDao().countBetween(range.from, range.to)
             val fireInspections = c.db.fireDao().inspectionsBetween(range.from, range.to)
+            val fmea = c.db.fmeaDao().between(range.from, range.to)
+            val fmeaSummary = FmeaSummary.from(fmea)
             val logs = c.db.logDao().between(range.from, range.to)
 
             val prev = range.previous()
@@ -113,7 +124,11 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
                 byType = hse.groupingBy { it.type }.eachCount(),
                 bySeverity = hse.groupingBy { it.severity }.eachCount(),
                 topContributors = logs.groupingBy { it.userName }.eachCount()
-                    .toList().sortedByDescending { it.second }.take(5)
+                    .toList().sortedByDescending { it.second }.take(5),
+                fmeaRisks = fmeaSummary.total,
+                fmeaHigh = fmeaSummary.highPriority,
+                fmeaOpen = fmeaSummary.openActions,
+                fmeaByAp = fmeaSummary.byPriority.filterValues { it > 0 }.mapKeys { it.key.name }
             )
         }
     }
@@ -137,6 +152,9 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
         rows += listOf("نقص‌های مشاهده‌شده", JalaliDate.toFa(s.fireFailures))
         rows += listOf("اسناد جدید", JalaliDate.toFa(s.documents))
         rows += listOf("دستورالعمل‌های جدید", JalaliDate.toFa(s.instructions))
+        rows += listOf("ارزیابی‌های ریسک FMEA", JalaliDate.toFa(s.fmeaRisks))
+        rows += listOf("ریسک‌های FMEA با اولویت بالا", JalaliDate.toFa(s.fmeaHigh))
+        rows += listOf("اقدامات باز FMEA", JalaliDate.toFa(s.fmeaOpen))
         rows += listOf("فعالیت‌های کاربران", JalaliDate.toFa(s.logs))
         s.topContributors.forEach { (name, count) -> rows += listOf("فعالیت: $name", JalaliDate.toFa(count)) }
         return ExportTable(
@@ -173,6 +191,7 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun share(context: Context, ext: String) {
         val s = _summary.value ?: return
+        if (!canExport) { _message.value = "مجوز خروجی گرفتن را ندارید"; return }
         viewModelScope.launch(Dispatchers.IO) {
             val f = ReportExporter.toCacheFile(context, buildTable(s), ext)
             withContext(Dispatchers.Main) {
@@ -216,5 +235,9 @@ data class ReportSummary(
     val trend: Int,
     val byType: Map<String, Int>,
     val bySeverity: Map<String, Int>,
-    val topContributors: List<Pair<String, Int>>
+    val topContributors: List<Pair<String, Int>>,
+    val fmeaRisks: Int = 0,
+    val fmeaHigh: Int = 0,
+    val fmeaOpen: Int = 0,
+    val fmeaByAp: Map<String, Int> = emptyMap()
 )

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import ir.hse.system.core.data.db.*
 import ir.hse.system.core.data.model.*
+import ir.hse.system.core.fmea.FmeaScoring
 import ir.hse.system.core.sync.Cloud
 import ir.hse.system.core.sync.Collections
 import ir.hse.system.core.sync.SyncEngine
@@ -49,7 +50,7 @@ fun logEntry(user: UserEntity, action: String, detail: String) = ActivityLogEnti
 
 // ---------------- HSE ----------------
 
-class HseRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+class HseRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
     fun observeAll() = db.hseDao().observeAll()
     fun observeUrgent() = db.hseDao().observeUrgentCount()
     fun observeOpen() = db.hseDao().observeOpenCount()
@@ -71,6 +72,11 @@ class HseRepository(private val db: HseDatabase, private val sync: SyncEngine) {
         db.hseDao().upsert(report)
         sync.collection(Collections.HSE_REPORTS)?.let {
             sync.enqueueUpsert(it, report, 0)
+        }
+        if (severity.rank >= Severity.HIGH.rank) {
+            notifier.notify("گزارش HSE با شدت بالا ثبت شد", "${type.fa}: $title — $location", report.id, "HSE")
+        } else {
+            notifier.notify("گزارش HSE جدید ثبت شد", "${type.fa}: $title", report.id, "HSE")
         }
         db.logDao().insert(logEntry(user, "ثبت گزارش HSE", "${type.fa}: $title"))
     }
@@ -119,7 +125,7 @@ class MedicalRepository(private val db: HseDatabase, private val sync: SyncEngin
 
 // ---------------- آتش‌نشانی ----------------
 
-class FireRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+class FireRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
     fun observeEquipment() = db.fireDao().observeEquipment()
     fun observeInspections(equipmentId: String) = db.fireDao().observeInspections(equipmentId)
     fun observeRecentInspections() = db.fireDao().observeRecentInspections()
@@ -170,13 +176,17 @@ class FireRepository(private val db: HseDatabase, private val sync: SyncEngine) 
         )
         db.fireDao().upsertEquipment(updated)
         sync.collection(Collections.FIRE_EQUIPMENT)?.let { sync.enqueueUpsert(it, updated, equipment.updatedAt) }
+        if (!result) {
+            val detail = deficiencies.trim().ifBlank { "نیازمند بررسی و اقدام اصلاحی" }
+            notifier.notify("نقص در بازدید تجهیز آتش‌نشانی", "${equipment.name}: $detail", inspection.id, "FIRE")
+        }
         db.logDao().insert(logEntry(user, "بازدید تجهیز آتش‌نشانی", "${equipment.name}: ${if (result) "سالم" else "نقص"}"))
     }
 }
 
 // ---------------- پدافند غیرعامل ----------------
 
-class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
     fun observeAll() = db.defenseDao().observeAll()
 
     suspend fun add(user: UserEntity, type: DefenseType, title: String, description: String, status: HseStatus, dueDate: Long) {
@@ -188,6 +198,7 @@ class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngin
         )
         db.defenseDao().upsert(record)
         sync.collection(Collections.DEFENSE_RECORDS)?.let { sync.enqueueUpsert(it, record, 0) }
+        notifier.notify("رکورد پدافند غیرعامل ثبت شد", "${type.fa}: $title", record.id, "DEFENSE")
         db.logDao().insert(logEntry(user, "ثبت رکورد پدافند غیرعامل", "${type.fa}: $title"))
     }
 
@@ -209,7 +220,7 @@ class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngin
 
 // ---------------- محیط زیست ----------------
 
-class EnvironmentRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+class EnvironmentRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
     fun observeAll() = db.environmentDao().observeAll()
     fun observeTotalCount() = db.environmentDao().observeTotalCount()
     fun observeOpenCount() = db.environmentDao().observeOpenCount()
@@ -228,6 +239,11 @@ class EnvironmentRepository(private val db: HseDatabase, private val sync: SyncE
         )
         db.environmentDao().upsert(record)
         sync.collection(Collections.ENV_RECORDS)?.let { sync.enqueueUpsert(it, record, 0) }
+        if (severity.rank >= Severity.HIGH.rank) {
+            notifier.notify("رکورد محیط زیست با شدت بالا ثبت شد", "${type.fa}: $title — $location", record.id, "ENV")
+        } else {
+            notifier.notify("رکورد محیط زیست ثبت شد", "${type.fa}: $title", record.id, "ENV")
+        }
         db.logDao().insert(logEntry(user, "ثبت رکورد محیط زیست", "${type.fa}: $title"))
     }
 
@@ -466,7 +482,7 @@ class UserRepository(private val db: HseDatabase, private val sync: SyncEngine, 
 
 // ---------------- ارزیابی ریسک FMEA ----------------
 
-class FmeaRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+class FmeaRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
     fun observeAll() = db.fmeaDao().observeAll()
 
     /** ثبت یا ویرایش ردیف کاربرگ FMEA؛ خروجی، رکورد ذخیره‌شده است */
@@ -486,6 +502,11 @@ class FmeaRepository(private val db: HseDatabase, private val sync: SyncEngine) 
         }
         db.fmeaDao().upsert(entity)
         sync.collection(Collections.FMEA_RISKS)?.let { sync.enqueueUpsert(it, entity, existing?.updatedAt ?: 0) }
+        if (existing == null) {
+            val ap = FmeaScoring.actionPriority(entity.severity, entity.occurrence, entity.detection)
+            val title = if (ap == ActionPriority.HIGH) "ریسک FMEA با اولویت بالا شناسایی شد" else "ارزیابی ریسک FMEA ثبت شد"
+            notifier.notify(title, "${entity.worksheetNo} — ${entity.failureMode}", entity.id, "FMEA")
+        }
         db.logDao().insert(
             logEntry(
                 user,

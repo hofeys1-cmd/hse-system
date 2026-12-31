@@ -43,7 +43,7 @@ fun DocumentsScreen(onBack: () -> Unit) {
     val vm: DocumentsViewModel = viewModel(initializer = { DocumentsViewModel(container) })
     val documents by vm.documents.collectAsState()
     val query by vm.query.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 

@@ -600,6 +600,9 @@ interface FmeaDao {
     @Query("SELECT * FROM fmea_risks WHERE id = :id")
     suspend fun byId(id: String): FmeaRiskEntity?
 
+    @Query("SELECT * FROM fmea_risks WHERE createdAt BETWEEN :from AND :to")
+    suspend fun between(from: Long, to: Long): List<FmeaRiskEntity>
+
     @Query("SELECT * FROM fmea_risks WHERE syncState != 'SYNCED'")
     suspend fun pending(): List<FmeaRiskEntity>
 

@@ -34,7 +34,7 @@ fun FireScreen(onBack: () -> Unit) {
     val vm: FireViewModel = viewModel(initializer = { FireViewModel(container) })
     val equipment by vm.equipment.collectAsState()
     val inspections by vm.inspections.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
     var inspectTarget by remember { mutableStateOf<FireEquipmentEntity?>(null) }

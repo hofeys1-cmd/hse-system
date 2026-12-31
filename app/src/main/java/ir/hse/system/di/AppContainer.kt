@@ -41,12 +41,12 @@ class AppContainer private constructor(private val appContext: Context) {
         NotificationHelper.show(appContext, title, body, alertsChannel = true)
     }
 
-    val hseRepo = HseRepository(db, syncEngine)
+    val hseRepo = HseRepository(db, syncEngine, notifier)
     val medicalRepo = MedicalRepository(db, syncEngine)
-    val fireRepo = FireRepository(db, syncEngine)
-    val defenseRepo = DefenseRepository(db, syncEngine)
-    val envRepo = EnvironmentRepository(db, syncEngine)
-    val fmeaRepo = FmeaRepository(db, syncEngine)
+    val fireRepo = FireRepository(db, syncEngine, notifier)
+    val defenseRepo = DefenseRepository(db, syncEngine, notifier)
+    val envRepo = EnvironmentRepository(db, syncEngine, notifier)
+    val fmeaRepo = FmeaRepository(db, syncEngine, notifier)
     val requestRepo = AccountRequestRepository(db, syncEngine, auth)
     val checklistRepo = ChecklistRepository(db, syncEngine, notifier)
     val docRepo = DocumentRepository(db, syncEngine)

@@ -38,8 +38,8 @@ fun ChecklistsScreen(onBack: () -> Unit) {
     val vm: ChecklistViewModel = viewModel(initializer = { ChecklistViewModel(container) })
     val templates by vm.templates.collectAsState()
     val entries by vm.entries.collectAsState()
-    val canManage = vm.canEdit
-    val canFill = vm.canFill
+    val canManage by vm.canEditFlow.collectAsState()
+    val canFill by vm.canFillFlow.collectAsState()
 
     var tab by remember { mutableIntStateOf(0) }
     var showAddTemplate by remember { mutableStateOf(false) }

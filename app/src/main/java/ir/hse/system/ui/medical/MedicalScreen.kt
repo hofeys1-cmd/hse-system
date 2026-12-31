@@ -31,7 +31,7 @@ fun MedicalScreen(onBack: () -> Unit) {
     val container = appContainer()
     val vm: MedicalViewModel = viewModel(initializer = { MedicalViewModel(container) })
     val records by vm.records.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<MedicalRecordEntity?>(null) }

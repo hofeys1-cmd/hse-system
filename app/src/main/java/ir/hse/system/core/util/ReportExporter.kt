@@ -52,6 +52,20 @@ object ReportExporter {
 
     /** ساخت PDF فارسی با PdfDocument سیستم (بدون کتابخانه خارجی) */
     suspend fun writePdf(context: Context, uri: Uri, table: ExportTable): Boolean = try {
+        val doc = buildPdf(context, table)
+        try {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                doc.writeTo(out)
+            }
+        } finally {
+            doc.close()
+        }
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun buildPdf(context: Context, table: ExportTable): PdfDocument {
         val doc = PdfDocument()
         val pageWidth = 595 // A4 @72dpi
         val pageHeight = 842
@@ -121,14 +135,7 @@ object ReportExporter {
         }
         drawFooter(canvas, pageNumber, pageHeight, margin, footerPaint, footerLine)
         doc.finishPage(page)
-
-        context.contentResolver.openOutputStream(uri)?.use { out ->
-            doc.writeTo(out)
-        }
-        doc.close()
-        true
-    } catch (e: Exception) {
-        false
+        return doc
     }
 
     private fun distributeWidths(cols: Int, total: Float): List<Float> {
@@ -181,8 +188,16 @@ object ReportExporter {
         val f = File(dir, "${table.title.replace(" ", "_")}_${System.currentTimeMillis()}.$ext")
         when (ext) {
             "csv" -> f.writeText(csv(table), Charsets.UTF_8)
+            "pdf" -> {
+                val doc = buildPdf(context, table)
+                try {
+                    f.outputStream().use { out -> doc.writeTo(out) }
+                } finally {
+                    doc.close()
+                }
+            }
         }
-        f
+        if (f.length() > 0L) f else null
     } catch (e: Exception) {
         null
     }

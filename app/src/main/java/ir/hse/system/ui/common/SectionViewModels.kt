@@ -27,6 +27,11 @@ abstract class SectionViewModel(protected val c: AppContainer) : ViewModel() {
     private val _user = MutableStateFlow<UserEntity?>(null)
     val user: StateFlow<UserEntity?> = _user
 
+    /** نسخه واکنشی مجوز ویرایش برای Compose (کاربر در init به‌صورت غیرهمگام بارگذاری می‌شود) */
+    val canEditFlow: StateFlow<Boolean> = _user
+        .map { canEdit }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     init {
         viewModelScope.launch {
             _user.value = c.session.currentUserId()?.let { c.db.userDao().byId(it) }
@@ -183,6 +188,10 @@ class ChecklistViewModel(c: AppContainer) : SectionViewModel(c) {
 
     val canFill: Boolean
         get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.FILL_CHECKLISTS) } == true
+
+    val canFillFlow: StateFlow<Boolean> = user
+        .map { canFill }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val templates = c.checklistRepo.observeTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

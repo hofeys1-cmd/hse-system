@@ -92,7 +92,7 @@ fun MainScreen(onLogout: () -> Unit) {
             composable(HseDestination.USERS) { UsersScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.SYNC) { SyncStatusScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.LOGS) { LogsScreen(onBack = { navController.popBackStack() }) }
-            composable(HseDestination.NOTIFICATIONS) { NotificationsScreen() }
+            composable(HseDestination.NOTIFICATIONS) { NotificationsScreen { route -> navController.navigate(route) } }
             composable(HseDestination.SETTINGS) {
                 SettingsScreen(onLogout = onLogout) { route -> navController.navigate(route) }
             }

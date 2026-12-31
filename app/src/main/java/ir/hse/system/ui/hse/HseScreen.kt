@@ -41,7 +41,7 @@ fun HseScreen(onBack: () -> Unit) {
     val reports by vm.reports.collectAsState()
     val users by vm.users.collectAsState()
     val user by vm.user.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
 
     var filterType by remember { mutableStateOf<HseReportType?>(null) }
     var showAdd by remember { mutableStateOf(false) }

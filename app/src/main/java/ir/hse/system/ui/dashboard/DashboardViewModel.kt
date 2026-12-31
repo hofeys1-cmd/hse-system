@@ -35,6 +35,8 @@ data class DashboardStats(
     val faultyEquipment: Int = 0,
     val envRecords: Int = 0,
     val envOpen: Int = 0,
+    val fmeaRisks: Int = 0,
+    val fmeaHigh: Int = 0,
     // درصد تغییر نسبت به ۳۰ روز قبل (null یعنی داده‌ای برای مقایسه نیست)
     val instructionsTrend: Int? = null,
     val checklistsTrend: Int? = null,
@@ -87,8 +89,11 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
         ExtraData(equipment, faulty, logs, envTotal, envOpen)
     }
 
-    val stats: StateFlow<DashboardStats> = combine(domainFlow, extraFlow, c.hseRepo.observeUrgent()) { d, e, urgent ->
+    val stats: StateFlow<DashboardStats> = combine(
+        domainFlow, extraFlow, c.hseRepo.observeUrgent(), c.fmeaRepo.observeAll()
+    ) { d, e, urgent, fmea ->
         val incidents = d.reports.filter { it.type in setOf("INCIDENT", "NEAR_MISS") }
+        val fmeaSummary = ir.hse.system.core.fmea.FmeaSummary.from(fmea)
         DashboardStats(
             instructions = d.instructionsAll.count { it.published },
             activeDocs = d.docsAll.count { it.status == "APPROVED" },
@@ -105,6 +110,8 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
             faultyEquipment = e.faulty,
             envRecords = e.envTotal,
             envOpen = e.envOpen,
+            fmeaRisks = fmeaSummary.total,
+            fmeaHigh = fmeaSummary.highPriority,
             instructionsTrend = trendPercent(d.instructionsAll.map { it.createdAt }),
             checklistsTrend = trendPercent(d.entriesAll.map { it.createdAt }),
             docsTrend = trendPercent(d.docsAll.map { it.createdAt }),

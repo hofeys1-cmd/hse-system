@@ -29,11 +29,11 @@ fun DefenseScreen(onBack: () -> Unit) {
     val container = appContainer()
     val vm: DefenseViewModel = viewModel(initializer = { DefenseViewModel(container) })
     val records by vm.records.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
     var filterType by remember { mutableStateOf<DefenseType?>(null) }
-    var statusTarget by remember { mutableStateOf<DefenseRecordEntity?>(null) }
+    var detailTarget by remember { mutableStateOf<DefenseRecordEntity?>(null) }
 
     val filtered = records.filter { filterType == null || DefenseType.from(it.type) == filterType }
 
@@ -87,7 +87,7 @@ fun DefenseScreen(onBack: () -> Unit) {
                         icon = Icons.Rounded.GppGood,
                         iconColor = statusColor(rec.status),
                         trailing = { StatusChip(HseStatus.from(rec.status).fa, statusColor(rec.status)) },
-                        onClick = { if (canEdit) statusTarget = rec }
+                        onClick = { detailTarget = rec }
                     )
                 }
             }
@@ -104,33 +104,44 @@ fun DefenseScreen(onBack: () -> Unit) {
         )
     }
 
-    statusTarget?.let { rec ->
+    detailTarget?.let { rec ->
         var newStatus by remember(rec.id) { mutableStateOf(HseStatus.from(rec.status)) }
         AlertDialog(
-            onDismissRequest = { statusTarget = null },
+            onDismissRequest = { detailTarget = null },
             title = { Text(rec.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatusChip(DefenseType.from(rec.type).fa, MaterialTheme.colorScheme.primary)
-                    InfoRow("شرح", rec.description)
+                    InfoRow("شرح", rec.description.ifBlank { "—" })
                     InfoRow("ثبت", JalaliDate.dateTime(rec.createdAt))
                     if (rec.dueDate > 0) InfoRow("مهلت", JalaliDate.short(rec.dueDate))
-                    DropdownField(
-                        label = "وضعیت", options = HseStatus.entries.toList(),
-                        selected = newStatus, display = { it.fa }, onSelect = { newStatus = it }
-                    )
+                    if (canEdit) {
+                        DropdownField(
+                            label = "وضعیت", options = HseStatus.entries.toList(),
+                            selected = newStatus, display = { it.fa }, onSelect = { newStatus = it }
+                        )
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("وضعیت", style = MaterialTheme.typography.bodyMedium)
+                            StatusChip(HseStatus.from(rec.status).fa, statusColor(rec.status))
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Row {
-                    TextButton(
-                        onClick = { vm.delete(rec); statusTarget = null },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) { Text("حذف") }
-                    Button(onClick = {
-                        vm.updateStatus(rec, newStatus)
-                        statusTarget = null
-                    }) { Text("ذخیره") }
+                    if (canEdit) {
+                        TextButton(
+                            onClick = { vm.delete(rec); detailTarget = null },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text("حذف") }
+                        Button(onClick = {
+                            vm.updateStatus(rec, newStatus)
+                            detailTarget = null
+                        }) { Text("ذخیره") }
+                    } else {
+                        Button(onClick = { detailTarget = null }) { Text("بستن") }
+                    }
                 }
             },
             dismissButton = {}

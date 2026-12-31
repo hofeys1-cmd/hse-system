@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,11 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
 
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showCurrentPassword by remember { mutableStateOf(false) }
+    var showNewPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
     var passwordMessage by remember { mutableStateOf("") }
     var profileMessage by remember { mutableStateOf("") }
     var backupMessage by remember { mutableStateOf("") }
@@ -124,6 +131,31 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                     }
                     user?.phone?.takeIf { it.isNotBlank() }?.let { InfoRow("موبایل", it) }
                     if (appVersion.isNotBlank()) InfoRow("نسخه برنامه", PersianText.digits(appVersion))
+                    user?.let { u ->
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = { profileMessage = ""; showProfileDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("ویرایش مشخصات")
+                        }
+                        if (showProfileDialog) {
+                            ProfileEditDialog(
+                                initialName = u.fullName,
+                                initialPhone = u.phone,
+                                onDismiss = { showProfileDialog = false },
+                                onSave = { name, phone ->
+                                    scope.launch {
+                                        val ok = container.auth.updateProfile(u, name, phone)
+                                        profileMessage = if (ok) "مشخصات با موفقیت به‌روزرسانی شد" else "نام و نام خانوادگی نمی‌تواند خالی باشد"
+                                        if (ok) showProfileDialog = false
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -131,16 +163,29 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
             Card(shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("تغییر رمز عبور", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
-                    HseTextField(
-                        value = currentPassword, onValueChange = { currentPassword = it },
-                        label = "رمز فعلی", leading = Icons.Rounded.Lock,
-                        trailing = {
-                            IconButton(onClick = { currentPassword = "" }) { if (currentPassword.isNotEmpty()) Icon(Icons.Rounded.Close, null) }
-                        }
+                    PasswordField(
+                        value = currentPassword,
+                        onValueChange = { currentPassword = it; passwordMessage = "" },
+                        label = "رمز فعلی",
+                        show = showCurrentPassword,
+                        onToggle = { showCurrentPassword = !showCurrentPassword }
                     )
-                    HseTextField(
-                        value = newPassword, onValueChange = { newPassword = it },
-                        label = "رمز جدید (حداقل ۶ کاراکتر)", leading = Icons.Rounded.Lock
+                    PasswordField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it; passwordMessage = "" },
+                        label = "رمز جدید (حداقل ۶ کاراکتر)",
+                        show = showNewPassword,
+                        onToggle = { showNewPassword = !showNewPassword }
+                    )
+                    val mismatch = confirmPassword.isNotEmpty() && confirmPassword != newPassword
+                    PasswordField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; passwordMessage = "" },
+                        label = "تکرار رمز جدید",
+                        show = showConfirmPassword,
+                        onToggle = { showConfirmPassword = !showConfirmPassword },
+                        isError = mismatch,
+                        supportingText = if (mismatch) "رمز جدید و تکرار آن یکسان نیستند" else null
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
@@ -150,10 +195,13 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                                         sessionUserId, currentPassword, newPassword
                                     )
                                     passwordMessage = msg
-                                    if (ok) { currentPassword = ""; newPassword = "" }
+                                    if (ok) {
+                                        currentPassword = ""; newPassword = ""; confirmPassword = ""
+                                        showCurrentPassword = false; showNewPassword = false; showConfirmPassword = false
+                                    }
                                 }
                             },
-                            enabled = currentPassword.length >= 4 && newPassword.length >= 6
+                            enabled = currentPassword.length >= 4 && newPassword.length >= 6 && confirmPassword == newPassword
                         ) { Text("تغییر رمز") }
                         Text(
                             passwordMessage,
@@ -419,7 +467,11 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
             }
 
             if (profileMessage.isNotBlank()) {
-                Text(profileMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.WarningOrange)
+                Text(
+                    profileMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (profileMessage.contains("موفق")) HseColors.SafetyGreen else MaterialTheme.colorScheme.error
+                )
             }
 
             // ---------- خروج ----------
@@ -441,13 +493,87 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 Text("خروج از حساب کاربری")
             }
             Text(
-                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.5.0 (8)" })}",
+                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.6.0 (9)" })}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
         }
     }
+}
+
+@Composable
+private fun PasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    show: Boolean,
+    onToggle: () -> Unit,
+    isError: Boolean = false,
+    supportingText: String? = null
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+        trailingIcon = {
+            IconButton(onClick = onToggle) {
+                Icon(
+                    if (show) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    "نمایش یا مخفی‌سازی رمز",
+                    tint = HseColors.TextSecondary
+                )
+            }
+        },
+        singleLine = true,
+        visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it) } },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp)
+    )
+}
+
+@Composable
+private fun ProfileEditDialog(
+    initialName: String,
+    initialPhone: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var phone by remember { mutableStateOf(initialPhone) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش مشخصات") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HseTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = "نام و نام خانوادگی",
+                    leading = Icons.Rounded.Person
+                )
+                HseTextField(
+                    value = phone,
+                    onValueChange = { input -> phone = input.filter { it.isDigit() || it == '+' } },
+                    label = "شماره موبایل",
+                    leading = Icons.Rounded.Phone
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name.trim(), phone.trim()) },
+                enabled = name.isNotBlank()
+            ) { Text("ذخیره") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("انصراف") }
+        }
+    )
 }
 
 /** کارت قابل کلیک بدون استفاده از overload آزمایشی Card */

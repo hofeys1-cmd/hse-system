@@ -36,7 +36,7 @@ fun EnvironmentScreen(onBack: () -> Unit) {
     val container = appContainer()
     val vm: EnvironmentViewModel = viewModel(initializer = { EnvironmentViewModel(container) })
     val records by vm.records.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
 
     var showAdd by remember { mutableStateOf(false) }
     var filterType by remember { mutableStateOf<EnvironmentalType?>(null) }

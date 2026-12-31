@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import ir.hse.system.core.data.model.ActionPriority
 import ir.hse.system.core.designsystem.*
 import ir.hse.system.core.util.JalaliDate
 import ir.hse.system.ui.common.SectionScaffold
@@ -31,6 +32,7 @@ fun ReportsScreen(onBack: () -> Unit) {
     val selected by vm.selected.collectAsState()
     val busy by vm.busy.collectAsState()
     val message by vm.message.collectAsState()
+    val canExport by vm.canExportFlow.collectAsState()
     val context = LocalContext.current
 
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -95,7 +97,31 @@ fun ReportsScreen(onBack: () -> Unit) {
                         SummaryRow("چک‌لیست‌های تأییدشده", s.checklistsApproved)
                         SummaryRow("بازدیدهای آتش‌نشانی", s.fireInspections)
                         SummaryRow("نقص‌های آتش‌نشانی", s.fireFailures)
+                        SummaryRow("اسناد جدید", s.documents)
+                        SummaryRow("دستورالعمل‌های جدید", s.instructions)
+                        SummaryRow("ارزیابی‌های ریسک FMEA", s.fmeaRisks)
+                        SummaryRow("ریسک‌های FMEA با اولویت بالا", s.fmeaHigh)
+                        SummaryRow("اقدامات باز FMEA", s.fmeaOpen)
                         SummaryRow("فعالیت‌های کاربران", s.logs)
+                    }
+                }
+
+                // تفکیک اولویت اقدام ریسک‌های FMEA
+                if (s.fmeaByAp.isNotEmpty()) {
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("تفکیک اولویت اقدام FMEA (AP)", style = MaterialTheme.typography.titleMedium)
+                            val maxAp = s.fmeaByAp.values.max()
+                            s.fmeaByAp.forEach { (key, count) ->
+                                val ap = ActionPriority.from(key) ?: return@forEach
+                                val color = when (ap) {
+                                    ActionPriority.HIGH -> HseColors.DangerRed
+                                    ActionPriority.MEDIUM -> HseColors.WarningOrange
+                                    ActionPriority.LOW -> HseColors.SafetyGreen
+                                }
+                                BarRow("${ap.fa} (${ap.short})", count, maxAp, color)
+                            }
+                        }
                     }
                 }
 
@@ -133,7 +159,7 @@ fun ReportsScreen(onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { pdfPicker.launch("گزارش-HSE-${selected?.label ?: ""}.pdf") },
-                        enabled = !busy && vm.canExport,
+                        enabled = !busy && canExport,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.PictureAsPdf, null, modifier = Modifier.size(18.dp))
@@ -142,7 +168,7 @@ fun ReportsScreen(onBack: () -> Unit) {
                     }
                     Button(
                         onClick = { csvPicker.launch("گزارش-HSE-${selected?.label ?: ""}.csv") },
-                        enabled = !busy && vm.canExport,
+                        enabled = !busy && canExport,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.TableChart, null, modifier = Modifier.size(18.dp))
@@ -150,7 +176,27 @@ fun ReportsScreen(onBack: () -> Unit) {
                         Text("Excel")
                     }
                 }
-                if (!vm.canExport) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { vm.share(context, "pdf") },
+                        enabled = !busy && canExport,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("اشتراک PDF")
+                    }
+                    OutlinedButton(
+                        onClick = { vm.share(context, "csv") },
+                        enabled = !busy && canExport,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("اشتراک Excel")
+                    }
+                }
+                if (!canExport) {
                     Text(
                         "خروجی گرفتن فقط برای نقش‌های دارای مجوز گزارش‌گیری فعال است",
                         style = MaterialTheme.typography.bodySmall,
