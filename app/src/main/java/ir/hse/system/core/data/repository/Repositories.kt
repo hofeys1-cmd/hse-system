@@ -463,3 +463,41 @@ class UserRepository(private val db: HseDatabase, private val sync: SyncEngine, 
     suspend fun createUser(byAdmin: UserEntity, username: String, fullName: String, phone: String, role: Role, password: String, mustChange: Boolean) =
         auth.createUser(byAdmin, username, fullName, phone, role, password, mustChange)
 }
+
+// ---------------- ارزیابی ریسک FMEA ----------------
+
+class FmeaRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.fmeaDao().observeAll()
+
+    /** ثبت یا ویرایش ردیف کاربرگ FMEA؛ خروجی، رکورد ذخیره‌شده است */
+    suspend fun save(user: UserEntity, draft: FmeaRiskEntity, existing: FmeaRiskEntity?): FmeaRiskEntity {
+        val now = System.currentTimeMillis()
+        val entity = if (existing == null) {
+            draft.copy(
+                id = draft.id.ifBlank { UUID.randomUUID().toString() },
+                createdAt = now, updatedAt = now, createdBy = user.fullName,
+                version = 1, syncState = newSyncState()
+            )
+        } else {
+            draft.copy(
+                id = existing.id, createdAt = existing.createdAt, updatedAt = now,
+                createdBy = existing.createdBy, version = existing.version + 1, syncState = newSyncState()
+            )
+        }
+        db.fmeaDao().upsert(entity)
+        sync.collection(Collections.FMEA_RISKS)?.let { sync.enqueueUpsert(it, entity, existing?.updatedAt ?: 0) }
+        db.logDao().insert(
+            logEntry(
+                user,
+                if (existing == null) "ثبت ارزیابی ریسک FMEA" else "ویرایش ارزیابی ریسک FMEA",
+                "${entity.worksheetNo} - ${entity.failureMode}"
+            )
+        )
+        return entity
+    }
+
+    suspend fun delete(user: UserEntity, risk: FmeaRiskEntity) {
+        sync.moveToRecycleBin(Collections.FMEA_RISKS, risk.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف ارزیابی ریسک FMEA", "${risk.worksheetNo} - ${risk.failureMode}"))
+    }
+}

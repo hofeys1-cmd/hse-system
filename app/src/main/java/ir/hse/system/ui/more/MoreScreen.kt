@@ -56,6 +56,7 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
         Item(HseDestination.MEDICAL, "بهداری", "رکوردهای پزشکی محرمانه", Icons.Rounded.MedicalServices, HseColors.DangerRed, Permission.VIEW_MEDICAL),
         Item(HseDestination.DEFENSE, "پدافند غیرعامل", "آسیب‌پذیری و اقدامات حفاظتی", Icons.Rounded.GppGood, HseColors.OrgBlue, Permission.VIEW_DEFENSE),
         Item(HseDestination.ENV, "محیط زیست", "پسماند، پساب، هوا، مواد خطرناک و پایش", Icons.Rounded.Eco, HseColors.SafetyGreen, Permission.VIEW_ENV),
+        Item(HseDestination.FMEA, "ارزیابی ریسک FMEA", "کاربرگ رسمی، امتیازدهی S/O/D و همیار هوشمند", Icons.Rounded.Assessment, HseColors.TealBright, Permission.VIEW_FMEA),
         Item(HseDestination.REPORTS, "گزارش‌های مدیریتی", "آمار، روند و خروجی PDF/Excel", Icons.Rounded.BarChart, HseColors.SafetyGreen, Permission.VIEW_REPORTS)
     ).filter { it.need == null || permissions.contains(it.need) }
 
@@ -70,6 +71,8 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = HseColors.DarkBlue)
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MiscoLogoBadge(logoHeight = 24.dp, corner = 8.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(user?.fullName ?: "کاربر", color = Color.White, style = MaterialTheme.typography.titleMedium)
                         Text(
@@ -90,6 +93,23 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
                         )
                     }
                 }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(4.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(HseColors.OrgBlue))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "بخش‌های سامانه",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = HseColors.DarkBlue,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusChip("${ir.hse.system.core.util.JalaliDate.toFa(items.size)} بخش", HseColors.OrgBlue)
             }
         }
         items(items.size) { index ->

@@ -207,37 +207,57 @@ private fun DashboardHero(user: UserEntity?, unread: Int, onBell: () -> Unit) {
 
             Spacer(Modifier.height(2.dp))
 
-            // لوگو و خوش‌آمد (وسط)
+            // لوگو، نام مجتمع و خوش‌آمد (وسط)
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                MiscoLogoBadge(logoHeight = 40.dp)
-                Spacer(Modifier.height(6.dp))
+                MiscoLogoBadge(logoHeight = 36.dp, corner = 12.dp)
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "HSE", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold,
-                    fontFamily = Vazirmatn, letterSpacing = 1.sp
+                    "مجتمع فولاد بافق",
+                    color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
                 )
                 Text(
-                    "Health • Safety • Environment",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 10.sp, fontFamily = Vazirmatn
+                    "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست (HSE)",
+                    color = Color.White.copy(alpha = 0.9f), fontSize = 11.5.sp, fontFamily = Vazirmatn
                 )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    "به سامانه جامع HSE مجتمع فولاد بافق خوش آمدید",
-                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.CalendarMonth, null, tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        JalaliDate.full(System.currentTimeMillis()),
-                        color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontFamily = Vazirmatn
-                    )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarMonth, null, tint = Color.White.copy(alpha = 0.95f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                JalaliDate.full(System.currentTimeMillis()),
+                                color = Color.White, fontSize = 12.sp, fontFamily = Vazirmatn
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = HseColors.BrightGreen.copy(alpha = 0.9f)
+                    ) {
+                        Text(
+                            "HSE",
+                            color = HseColors.NavyDeep, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            fontFamily = Vazirmatn, letterSpacing = 1.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
@@ -379,6 +399,7 @@ private fun QuickAccessGrid(permissions: Set<Permission>, onOpen: (String) -> Un
         QuickItem("بهداری", Icons.Rounded.MedicalServices, HseColors.RedBright, HseDestination.MEDICAL, listOf(Permission.VIEW_MEDICAL)),
         QuickItem("HSE گزارش‌ها", Icons.Rounded.HealthAndSafety, HseColors.SafetyGreen, HseDestination.HSE, listOf(Permission.VIEW_HSE)),
         QuickItem("محیط زیست", Icons.Rounded.Eco, HseColors.SafetyGreen, HseDestination.ENV, listOf(Permission.VIEW_ENV)),
+        QuickItem("ارزیابی FMEA", Icons.Rounded.Assessment, HseColors.TealBright, HseDestination.FMEA, listOf(Permission.VIEW_FMEA)),
         QuickItem("گزارش‌ها", Icons.Rounded.BarChart, HseColors.BrightGreen, HseDestination.REPORTS, listOf(Permission.VIEW_REPORTS)),
         QuickItem("کنترل اسناد", Icons.Rounded.Folder, HseColors.TealBright, HseDestination.DOCUMENTS, listOf(Permission.VIEW_DOCS)),
         QuickItem("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.Amber, HseDestination.INSTRUCTIONS),
@@ -498,6 +519,7 @@ private fun ActivityRow(log: ActivityLogEntity) {
 }
 
 private fun activityStyle(action: String): Pair<ImageVector, Color> = when {
+    action.contains("FMEA") || action.contains("ریسک") -> Icons.Rounded.Assessment to HseColors.TealBright
     action.contains("محیط زیست") || action.contains("زیست") -> Icons.Rounded.Eco to HseColors.SafetyGreen
     action.contains("گزارش") -> Icons.Rounded.HealthAndSafety to HseColors.SafetyGreen
     action.contains("دستورالعمل") -> Icons.Rounded.Description to HseColors.SkyBlue

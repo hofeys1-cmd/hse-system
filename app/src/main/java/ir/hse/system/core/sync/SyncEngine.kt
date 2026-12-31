@@ -491,6 +491,8 @@ class SyncEngine(
         is ir.hse.system.core.data.db.FireEquipmentEntity -> entity.name
         is ir.hse.system.core.data.db.FireInspectionEntity -> entity.equipmentName
         is ir.hse.system.core.data.db.DefenseRecordEntity -> entity.title
+        is ir.hse.system.core.data.db.EnvironmentalRecordEntity -> entity.title
+        is ir.hse.system.core.data.db.FmeaRiskEntity -> "${entity.worksheetNo} - ${entity.failureMode}"
         is ir.hse.system.core.data.db.ChecklistTemplateEntity -> entity.title
         is ir.hse.system.core.data.db.ChecklistEntryEntity -> entity.templateTitle
         is ir.hse.system.core.data.db.DocumentEntity -> "${entity.docNumber} - ${entity.title}"
@@ -506,6 +508,8 @@ class SyncEngine(
         is ir.hse.system.core.data.db.FireEquipmentEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.FireInspectionEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.DefenseRecordEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
+        is ir.hse.system.core.data.db.EnvironmentalRecordEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
+        is ir.hse.system.core.data.db.FmeaRiskEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.ChecklistTemplateEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.ChecklistEntryEntity -> entity.copy(updatedAt = time, version = entity.version + 1)
         is ir.hse.system.core.data.db.DocumentEntity -> entity.copy(updatedAt = time, version = entity.version + 1)

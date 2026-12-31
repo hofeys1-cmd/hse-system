@@ -591,3 +591,30 @@ interface AccountRequestDao {
     @Query("DELETE FROM account_requests WHERE id = :id")
     suspend fun delete(id: String)
 }
+
+@Dao
+interface FmeaDao {
+    @Query("SELECT * FROM fmea_risks ORDER BY worksheetNo ASC, updatedAt DESC")
+    fun observeAll(): Flow<List<FmeaRiskEntity>>
+
+    @Query("SELECT * FROM fmea_risks WHERE id = :id")
+    suspend fun byId(id: String): FmeaRiskEntity?
+
+    @Query("SELECT * FROM fmea_risks WHERE syncState != 'SYNCED'")
+    suspend fun pending(): List<FmeaRiskEntity>
+
+    @Query("SELECT * FROM fmea_risks")
+    suspend fun all(): List<FmeaRiskEntity>
+
+    @Upsert
+    suspend fun upsert(risk: FmeaRiskEntity)
+
+    @Upsert
+    suspend fun upsertAll(risks: List<FmeaRiskEntity>)
+
+    @Query("UPDATE fmea_risks SET syncState = :state WHERE id = :id")
+    suspend fun setSyncState(id: String, state: String)
+
+    @Query("DELETE FROM fmea_risks WHERE id = :id")
+    suspend fun delete(id: String)
+}

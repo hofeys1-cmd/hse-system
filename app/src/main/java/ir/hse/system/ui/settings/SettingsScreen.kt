@@ -3,6 +3,7 @@ package ir.hse.system.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -24,6 +27,9 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import ir.hse.system.core.data.model.Role
 import ir.hse.system.core.designsystem.*
+import ir.hse.system.core.fmea.FmeaAiConfig
+import ir.hse.system.core.fmea.FmeaAiMode
+import ir.hse.system.core.fmea.FmeaAssistant
 import ir.hse.system.core.util.JalaliDate
 import ir.hse.system.core.util.PersianText
 import ir.hse.system.ui.common.SectionScaffold
@@ -52,6 +58,12 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
     var passwordMessage by remember { mutableStateOf("") }
     var profileMessage by remember { mutableStateOf("") }
     var backupMessage by remember { mutableStateOf("") }
+    var aiMessage by remember { mutableStateOf("") }
+    var showAiKey by remember { mutableStateOf(false) }
+    val aiConfig by container.session.aiConfig.collectAsState(initial = FmeaAiConfig())
+    var aiEndpoint by remember(aiConfig.endpoint) { mutableStateOf(aiConfig.endpoint) }
+    var aiModel by remember(aiConfig.model) { mutableStateOf(aiConfig.model) }
+    var aiKey by remember(aiConfig.apiKey) { mutableStateOf(aiConfig.apiKey) }
     var backups by remember { mutableStateOf<List<File>>(emptyList()) }
     val appVersion = remember {
         runCatching {
@@ -284,6 +296,128 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 }
             }
 
+            // ---------- همیار هوشمند FMEA ----------
+            Card(shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = HseColors.SafetyGreen)
+                        Spacer(Modifier.width(8.dp))
+                        Text("همیار هوشمند ارزیابی ریسک FMEA", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
+                    }
+                    Text(
+                        "حالت همیار را انتخاب کنید. پیشنهادهای هوش مصنوعی فقط پس از تأیید شما در فرم FMEA اعمال می‌شوند.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FmeaAiMode.entries.forEach { m ->
+                            FilterChip(
+                                selected = aiConfig.modeEnum == m,
+                                onClick = {
+                                    val updated = when (m) {
+                                        FmeaAiMode.OFFLINE -> aiConfig.copy(mode = m.name)
+                                        FmeaAiMode.FREE_ONLINE -> aiConfig.copy(
+                                            mode = m.name,
+                                            endpoint = FmeaAssistant.FREE_ENDPOINT,
+                                            model = FmeaAssistant.FREE_MODEL
+                                        )
+                                        FmeaAiMode.CUSTOM -> if (aiConfig.endpoint == FmeaAssistant.FREE_ENDPOINT) {
+                                            FmeaAssistant.defaultConfig(FmeaAiMode.CUSTOM)
+                                        } else aiConfig.copy(mode = m.name)
+                                    }
+                                    aiMessage = ""
+                                    scope.launch {
+                                        container.session.setAiConfig(updated)
+                                        aiMessage = "حالت همیار روی «${updated.modeEnum.fa}» تنظیم شد."
+                                    }
+                                },
+                                label = { Text(m.fa) }
+                            )
+                        }
+                    }
+                    Surface(color = HseColors.LightBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            when (aiConfig.modeEnum) {
+                                FmeaAiMode.OFFLINE ->
+                                    "بدون اینترنت کار می‌کند و هیچ متنی از دستگاه خارج نمی‌شود؛ پیشنهادها بر پایه دانشنامه تخصصی صنعت فولاد و چارچوب AIAG-VDA تولید می‌شوند."
+                                FmeaAiMode.FREE_ONLINE ->
+                                    "رایگان و بدون کلید: متن فرم برای تحلیل به سرویس شخص ثالث Pollinations ارسال می‌شود. در صورت خطا یا قطعی اینترنت، همیار آفلاین به‌صورت خودکار پاسخ می‌دهد."
+                                FmeaAiMode.CUSTOM ->
+                                    "متن فرم به سرویس دلخواه شما (سازگار با OpenAI) ارسال می‌شود. آدرس، نام مدل و کلید را در ادامه وارد کنید."
+                            },
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HseColors.DarkBlue
+                        )
+                    }
+                    if (aiConfig.modeEnum == FmeaAiMode.CUSTOM) {
+                        HseTextField(
+                            value = aiEndpoint,
+                            onValueChange = { aiEndpoint = it; aiMessage = "" },
+                            label = "آدرس سرویس (Endpoint)",
+                            leading = Icons.Rounded.Link
+                        )
+                        HseTextField(
+                            value = aiModel,
+                            onValueChange = { aiModel = it; aiMessage = "" },
+                            label = "نام مدل (Model)",
+                            leading = Icons.Rounded.Memory
+                        )
+                        OutlinedTextField(
+                            value = aiKey,
+                            onValueChange = { aiKey = it; aiMessage = "" },
+                            label = { Text("کلید API (اختیاری)") },
+                            leadingIcon = { Icon(Icons.Rounded.Key, null) },
+                            trailingIcon = {
+                                IconButton(onClick = { showAiKey = !showAiKey }) {
+                                    Icon(
+                                        if (showAiKey) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        "نمایش کلید",
+                                        tint = HseColors.TextSecondary
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            visualTransformation = if (showAiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Button(
+                            onClick = {
+                                val ep = aiEndpoint.trim()
+                                if (ep.isBlank() || (!ep.startsWith("https://") && !ep.startsWith("http://"))) {
+                                    aiMessage = "آدرس سرویس باید با https:// یا http:// شروع شود."
+                                    return@Button
+                                }
+                                scope.launch {
+                                    container.session.setAiConfig(
+                                        FmeaAiConfig(
+                                            mode = FmeaAiMode.CUSTOM.name,
+                                            endpoint = ep,
+                                            model = aiModel.trim().ifBlank { FmeaAssistant.CUSTOM_DEFAULT_MODEL },
+                                            apiKey = aiKey.trim()
+                                        )
+                                    )
+                                    aiMessage = "تنظیمات سرویس دلخواه ذخیره شد (فقط روی همین دستگاه)."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ذخیره تنظیمات سرویس دلخواه") }
+                    }
+                    if (aiMessage.isNotBlank()) {
+                        Text(aiMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.OrgBlue)
+                    }
+                    Text(
+                        "این تنظیمات (حالت، آدرس، مدل و کلید) فقط روی حافظه همین دستگاه ذخیره می‌شود و هرگز به سرور یا فضای ابری ارسال نمی‌شود.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             if (profileMessage.isNotBlank()) {
                 Text(profileMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.WarningOrange)
             }
@@ -307,7 +441,7 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 Text("خروج از حساب کاربری")
             }
             Text(
-                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.4.2 (7)" })}",
+                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.5.0 (8)" })}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

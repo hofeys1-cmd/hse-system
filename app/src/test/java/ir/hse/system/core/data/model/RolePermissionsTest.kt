@@ -104,6 +104,27 @@ class RolePermissionsTest {
         assertFalse(Permission.VIEW_ENV in RolePermissions.of(Role.USER))
     }
 
+    @Test fun `fmea is viewable by all roles and editable by hse env admin`() {
+        for (role in Role.entries) {
+            assertTrue("$role should view FMEA", Permission.VIEW_FMEA in RolePermissions.of(role))
+        }
+        assertEquals(
+            setOf(Role.SUPER_ADMIN, Role.HSE_MANAGER, Role.ENV_MANAGER),
+            RolePermissions.rolesWith(Permission.EDIT_FMEA).toSet()
+        )
+        val user = RolePermissions.of(Role.USER)
+        assertTrue(Permission.VIEW_FMEA in user)
+        assertFalse(Permission.EDIT_FMEA in user)
+        val inspector = RolePermissions.of(Role.INSPECTOR)
+        assertTrue(Permission.VIEW_FMEA in inspector)
+        assertFalse(Permission.EDIT_FMEA in inspector)
+        val medical = RolePermissions.of(Role.MEDICAL_MANAGER)
+        assertTrue(Permission.VIEW_FMEA in medical)
+        assertFalse(Permission.EDIT_FMEA in medical)
+        val env = RolePermissions.of(Role.ENV_MANAGER)
+        assertTrue(Permission.EDIT_FMEA in env)
+    }
+
     @Test fun `role parsing falls back to user`() {
         assertEquals(Role.HSE_MANAGER, Role.from("HSE_MANAGER"))
         assertEquals(Role.USER, Role.from(null))

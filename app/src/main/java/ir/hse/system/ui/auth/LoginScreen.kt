@@ -430,40 +430,59 @@ private fun LoginHero() {
             )
         )
 
-        // بلوک لوگو در سمت چپ فیزیکی صفحه (در چیدمان RTL: TopEnd)
+        // بلوک برند در سمت چپ فیزیکی صفحه (در چیدمان RTL: TopEnd)
         Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 16.dp, end = 14.dp)
-                .width(196.dp),
+                .statusBarsPadding()
+                .padding(top = 16.dp, end = 12.dp)
+                .width(204.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MiscoLogoBadge(logoHeight = 40.dp)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "HSE", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                fontFamily = Vazirmatn, letterSpacing = 1.sp
-            )
-            Text(
-                "Health • Safety • Environment", color = Color.White.copy(alpha = 0.92f),
-                fontSize = 9.5.sp, fontFamily = Vazirmatn, maxLines = 1
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست",
-                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                fontFamily = Vazirmatn, textAlign = TextAlign.Center, lineHeight = 23.sp
-            )
+            MiscoLogoBadge(logoHeight = 38.dp, corner = 12.dp)
             Spacer(Modifier.height(8.dp))
             Text(
                 "مجتمع فولاد بافق",
-                color = HseColors.BrightGreenSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
             )
-            Spacer(Modifier.height(3.dp))
             Text(
-                "ایمنی امروز، آینده‌ای پایدار",
-                color = Color.White.copy(alpha = 0.95f), fontSize = 12.sp, fontFamily = Vazirmatn
+                "MISCO · Bafgh Steel Complex",
+                color = Color.White.copy(alpha = 0.8f), fontSize = 9.sp, fontFamily = Vazirmatn, maxLines = 1
             )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .width(46.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(HseColors.BrightGreen)
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست",
+                color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
+                fontFamily = Vazirmatn, textAlign = TextAlign.Center, lineHeight = 22.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color.White.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "HSE", color = HseColors.BrightGreenSoft, fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold, fontFamily = Vazirmatn, letterSpacing = 1.sp
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "ایمنی امروز، آینده‌ای پایدار",
+                        color = Color.White, fontSize = 10.5.sp, fontFamily = Vazirmatn, maxLines = 1
+                    )
+                }
+            }
         }
 
         // موج سبز تزئینی پایین هدر

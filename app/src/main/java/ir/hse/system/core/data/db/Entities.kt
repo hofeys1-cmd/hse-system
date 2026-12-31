@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import ir.hse.system.core.data.model.SyncState
+import ir.hse.system.core.fmea.FmeaScoring
 import kotlinx.serialization.Serializable
 
 /** رابط مشترک همه رکوردهای همگام‌شونده */
@@ -351,3 +352,55 @@ data class AccountRequestEntity(
     override val syncState: String = SyncState.SYNCED.name,
     override val version: Long = 1
 ) : Syncable
+
+/*
+ * کاربرگ ارزیابی ریسک FMEA (مطابق AIAG-VDA 2019 / IEC 60812 / ISO 45001 / ISO 14001)
+ * هر ردیف یک حالت خرابی برای یک گام فرایند/تجهیز است و می‌تواند هم‌زمان ریسک ایمنی، بهداشت و
+ * جنبه زیست‌محیطی را پوشش دهد. اولویت اقدام (AP) و RPN به‌صورت محاسبه‌شده از امتیازها به دست می‌آیند.
+ */
+@Serializable
+@Entity(tableName = "fmea_risks", indices = [Index("worksheetNo"), Index("updatedAt")])
+data class FmeaRiskEntity(
+    @PrimaryKey override val id: String,
+    val worksheetNo: String = "",             // شماره کاربرگ
+    val processStep: String = "",             // گام فرایند / واحد
+    val equipment: String = "",               // تجهیز / ماشین
+    val function: String = "",                // وظیفه / کارکرد
+    val failureMode: String = "",             // حالت خرابی
+    val failureEffect: String = "",           // اثر خرابی
+    val severity: Int = 1,                    // شدت ۱ تا ۱۰
+    val failureCause: String = "",            // علت خرابی
+    val occurrence: Int = 1,                  // وقوع ۱ تا ۱۰
+    val preventionControl: String = "",       // کنترل پیشگیرانه فعلی
+    val detectionControl: String = "",        // کنترل کشفی فعلی
+    val detection: Int = 10,                  // کشف ۱ تا ۱۰
+    val riskTypes: String = "SAFETY",         // SAFETY,HEALTH,ENVIRONMENT
+    val aspectCategory: String = "",          // دسته جنبه زیست‌محیطی
+    val environmentalAspect: String = "",     // جنبه زیست‌محیطی
+    val environmentalImpact: String = "",     // پیامد زیست‌محیطی
+    val environmentalSignificant: Boolean = false,
+    val environmentalCriteria: String = "",   // معیارهای اهمیت جنبه
+    val recommendedAction: String = "",       // اقدام اصلاحی پیشنهادی
+    val responsiblePerson: String = "",       // مسئول اقدام
+    val targetDate: Long = 0,                 // مهلت اقدام
+    val actionStatus: String = "OPEN",        // FmeaActionStatus
+    val actionTaken: String = "",             // اقدام انجام‌شده
+    val residualSeverity: Int = 0,            // شدت پس از اقدام (۰ = ارزیابی نشده)
+    val residualOccurrence: Int = 0,
+    val residualDetection: Int = 0,
+    val remarks: String = "",                 // ملاحظات
+    val assessorName: String = "",            // ارزیاب
+    val teamMembers: String = "",             // اعضای تیم ارزیابی
+    val assessmentDate: Long = 0,             // تاریخ ارزیابی
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable {
+    val rpn: Int get() = FmeaScoring.rpn(severity, occurrence, detection)
+    val actionPriority: String get() = FmeaScoring.actionPriority(severity, occurrence, detection).name
+    val residualRpn: Int? get() = FmeaScoring.residualRpn(residualSeverity, residualOccurrence, residualDetection)
+    val residualActionPriority: String? get() = FmeaScoring.residualActionPriority(residualSeverity, residualOccurrence, residualDetection)?.name
+    val riskTypeList: List<String> get() = riskTypes.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}

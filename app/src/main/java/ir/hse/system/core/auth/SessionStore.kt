@@ -6,6 +6,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import ir.hse.system.core.fmea.FmeaAiConfig
+import ir.hse.system.core.fmea.FmeaAiMode
+import ir.hse.system.core.fmea.FmeaAssistant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,6 +26,10 @@ class SessionStore(private val context: Context) {
         val LAST_BACKUP = longPreferencesKey("last_backup_at")
         val LAST_SYNC = longPreferencesKey("last_sync_at")
         val CLOUD_SEEDED = booleanPreferencesKey("cloud_seeded")
+        val AI_MODE = stringPreferencesKey("fmea_ai_mode")
+        val AI_ENDPOINT = stringPreferencesKey("fmea_ai_endpoint")
+        val AI_MODEL = stringPreferencesKey("fmea_ai_model")
+        val AI_API_KEY = stringPreferencesKey("fmea_ai_api_key")
     }
 
     /** شناسه کاربر واردشده؛ null یعنی بدون نشست */
@@ -41,6 +48,18 @@ class SessionStore(private val context: Context) {
     val lastSyncAt: Flow<Long> = context.dataStore.data.map { it[Keys.LAST_SYNC] ?: 0L }
 
     val cloudSeeded: Flow<Boolean> = context.dataStore.data.map { it[Keys.CLOUD_SEEDED] ?: false }
+
+    /** تنظیمات همیار هوشمند FMEA — فقط محلی روی همین دستگاه؛ هرگز به ابر ارسال نمی‌شود */
+    val aiConfig: Flow<FmeaAiConfig> = context.dataStore.data.map { prefs ->
+        val mode = FmeaAiMode.from(prefs[Keys.AI_MODE])
+        val defaults = FmeaAssistant.defaultConfig(mode)
+        FmeaAiConfig(
+            mode = mode.name,
+            endpoint = prefs[Keys.AI_ENDPOINT] ?: defaults.endpoint,
+            model = prefs[Keys.AI_MODEL] ?: defaults.model,
+            apiKey = prefs[Keys.AI_API_KEY] ?: ""
+        )
+    }
 
     suspend fun startSession(userId: String, rememberUsername: Boolean, username: String = "") {
         context.dataStore.edit {
@@ -73,6 +92,15 @@ class SessionStore(private val context: Context) {
 
     suspend fun setCloudSeeded() {
         context.dataStore.edit { it[Keys.CLOUD_SEEDED] = true }
+    }
+
+    suspend fun setAiConfig(config: FmeaAiConfig) {
+        context.dataStore.edit {
+            it[Keys.AI_MODE] = config.mode
+            it[Keys.AI_ENDPOINT] = config.endpoint
+            it[Keys.AI_MODEL] = config.model
+            it[Keys.AI_API_KEY] = config.apiKey
+        }
     }
 
     suspend fun currentUserId(): String? = sessionUserId.first()

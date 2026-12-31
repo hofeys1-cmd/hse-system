@@ -15,9 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChecklistTemplateEntity::class, ChecklistEntryEntity::class,
         DocumentEntity::class, InstructionEntity::class, InstructionReadEntity::class,
         ActivityLogEntity::class, SyncOpEntity::class, NotificationEntity::class,
-        RecycleBinEntity::class
+        RecycleBinEntity::class, FmeaRiskEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class HseDatabase : RoomDatabase() {
@@ -35,6 +35,7 @@ abstract class HseDatabase : RoomDatabase() {
     abstract fun syncOpDao(): SyncOpDao
     abstract fun notificationDao(): NotificationDao
     abstract fun recycleBinDao(): RecycleBinDao
+    abstract fun fmeaDao(): FmeaDao
 
     companion object {
         const val NAME = "hse_system.db"
@@ -94,11 +95,35 @@ abstract class HseDatabase : RoomDatabase() {
             }
         }
 
+        /** افزودن کاربرگ ارزیابی ریسک FMEA (حفظ داده‌های موجود) */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `fmea_risks` (" +
+                        "`id` TEXT NOT NULL, `worksheetNo` TEXT NOT NULL, `processStep` TEXT NOT NULL, " +
+                        "`equipment` TEXT NOT NULL, `function` TEXT NOT NULL, `failureMode` TEXT NOT NULL, " +
+                        "`failureEffect` TEXT NOT NULL, `severity` INTEGER NOT NULL, `failureCause` TEXT NOT NULL, " +
+                        "`occurrence` INTEGER NOT NULL, `preventionControl` TEXT NOT NULL, `detectionControl` TEXT NOT NULL, " +
+                        "`detection` INTEGER NOT NULL, `riskTypes` TEXT NOT NULL, `aspectCategory` TEXT NOT NULL, " +
+                        "`environmentalAspect` TEXT NOT NULL, `environmentalImpact` TEXT NOT NULL, " +
+                        "`environmentalSignificant` INTEGER NOT NULL, `environmentalCriteria` TEXT NOT NULL, " +
+                        "`recommendedAction` TEXT NOT NULL, `responsiblePerson` TEXT NOT NULL, `targetDate` INTEGER NOT NULL, " +
+                        "`actionStatus` TEXT NOT NULL, `actionTaken` TEXT NOT NULL, `residualSeverity` INTEGER NOT NULL, " +
+                        "`residualOccurrence` INTEGER NOT NULL, `residualDetection` INTEGER NOT NULL, `remarks` TEXT NOT NULL, " +
+                        "`assessorName` TEXT NOT NULL, `teamMembers` TEXT NOT NULL, `assessmentDate` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `createdBy` TEXT NOT NULL, " +
+                        "`syncState` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_fmea_risks_worksheetNo` ON `fmea_risks` (`worksheetNo`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_fmea_risks_updatedAt` ON `fmea_risks` (`updatedAt`)")
+            }
+        }
+
         fun get(context: Context): HseDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, HseDatabase::class.java, NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }

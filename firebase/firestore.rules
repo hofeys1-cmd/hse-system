@@ -145,6 +145,23 @@ service cloud.firestore {
       allow delete: if isActive() && (isSuperAdmin() || isEnvManager() || isHseManager());
     }
 
+    // ---------- ارزیابی ریسک FMEA (ایمنی، بهداشت، محیط زیست) ----------
+    // خواندن برای همه کاربران فعال (VIEW_FMEA در مجوزهای پایه)؛
+    // ثبت/ویرایش/حذف فقط مدیر کل، مدیر HSE و مدیر محیط زیست.
+    match /fmea_risks/{riskId} {
+      allow read: if isActive();
+      allow create: if isActive() && (isSuperAdmin() || isHseManager() || isEnvManager())
+        && request.resource.data.createdBy is string
+        && request.resource.data.updatedAt is number
+        && request.resource.data.severity is number
+        && request.resource.data.occurrence is number
+        && request.resource.data.detection is number;
+      allow update: if isActive() && (isSuperAdmin() || isHseManager() || isEnvManager())
+        && ownershipKept()
+        && request.resource.data.updatedAt is number;
+      allow delete: if isActive() && (isSuperAdmin() || isHseManager() || isEnvManager());
+    }
+
     // ---------- چک‌لیست‌ها ----------
     match /checklist_templates/{templateId} {
       allow read: if isActive();

@@ -18,6 +18,7 @@ object HseDestination {
     const val FIRE = "fire"
     const val DEFENSE = "defense"
     const val ENV = "environment"
+    const val FMEA = "fmea"
     const val CHECKLISTS = "checklists"
     const val DOCUMENTS = "documents"
     const val INSTRUCTIONS = "instructions"

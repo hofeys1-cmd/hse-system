@@ -22,6 +22,7 @@ enum class Permission {
     VIEW_DASHBOARD, VIEW_HSE, EDIT_HSE, VIEW_MEDICAL, EDIT_MEDICAL,
     VIEW_FIRE, EDIT_FIRE, VIEW_DEFENSE, EDIT_DEFENSE,
     VIEW_ENV, EDIT_ENV,
+    VIEW_FMEA, EDIT_FMEA,
     VIEW_DOCS, MANAGE_CHECKLISTS, FILL_CHECKLISTS,
     MANAGE_DOCS, MANAGE_INSTRUCTIONS, VIEW_REPORTS, EXPORT_REPORTS,
     MANAGE_USERS, VIEW_LOGS, MANAGE_SYNC
@@ -29,13 +30,16 @@ enum class Permission {
 
 /** ماتریس نقش → مجوزها */
 object RolePermissions {
-    private val base = setOf(Permission.VIEW_DASHBOARD, Permission.VIEW_DOCS, Permission.FILL_CHECKLISTS)
+    private val base = setOf(
+        Permission.VIEW_DASHBOARD, Permission.VIEW_DOCS, Permission.FILL_CHECKLISTS, Permission.VIEW_FMEA
+    )
     private val reporter = setOf(Permission.VIEW_HSE, Permission.EDIT_HSE)
     private val reports = setOf(Permission.VIEW_REPORTS, Permission.EXPORT_REPORTS)
+    private val fmeaEditor = setOf(Permission.VIEW_FMEA, Permission.EDIT_FMEA)
 
     private val map: Map<Role, Set<Permission>> = mapOf(
         Role.SUPER_ADMIN to Permission.entries.toSet(),
-        Role.HSE_MANAGER to base + reporter + reports + setOf(
+        Role.HSE_MANAGER to base + reporter + reports + fmeaEditor + setOf(
             Permission.VIEW_FIRE, Permission.VIEW_DEFENSE, Permission.VIEW_ENV, Permission.EDIT_ENV,
             Permission.MANAGE_CHECKLISTS, Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_LOGS, Permission.MANAGE_SYNC
         ),
@@ -48,7 +52,7 @@ object RolePermissions {
         Role.DEFENSE_MANAGER to base + reports + setOf(
             Permission.VIEW_DEFENSE, Permission.EDIT_DEFENSE, Permission.MANAGE_SYNC
         ),
-        Role.ENV_MANAGER to base + reports + setOf(
+        Role.ENV_MANAGER to base + reports + fmeaEditor + setOf(
             Permission.VIEW_ENV, Permission.EDIT_ENV, Permission.MANAGE_SYNC
         ),
         Role.DOC_CONTROL to base + setOf(
@@ -127,6 +131,24 @@ enum class EnvironmentalType(val fa: String) {
     ENV_INSPECTION("بازدید و عدم‌انطباق"),
     ENV_INCIDENT("حادثه و شکایت زیست‌محیطی");
     companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: ENV_MONITORING }
+}
+
+/** حوزه‌های ریسک در ارزیابی FMEA: ایمنی، بهداشت و محیط زیست */
+enum class FmeaRiskType(val fa: String) {
+    SAFETY("ایمنی"), HEALTH("بهداشت"), ENVIRONMENT("محیط زیست");
+    companion object { fun from(name: String?): FmeaRiskType? = entries.firstOrNull { it.name == name } }
+}
+
+/** اولویت اقدام (Action Priority) مطابق AIAG-VDA FMEA Handbook (2019) */
+enum class ActionPriority(val fa: String, val short: String) {
+    HIGH("بالا", "H"), MEDIUM("متوسط", "M"), LOW("پایین", "L");
+    companion object { fun from(name: String?): ActionPriority? = entries.firstOrNull { it.name == name } }
+}
+
+/** وضعیت اقدام اصلاحی FMEA */
+enum class FmeaActionStatus(val fa: String) {
+    OPEN("باز / برنامه‌ریزی‌نشده"), IN_PROGRESS("در حال اجرا"), DONE("انجام‌شده و اثربخشی تأییدشده");
+    companion object { fun from(name: String?): FmeaActionStatus = entries.firstOrNull { it.name == name } ?: OPEN }
 }
 
 enum class DocStatus(val fa: String) {

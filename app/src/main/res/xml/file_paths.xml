@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="attachments" path="attachments/" />
+    <files-path name="fmea_pdf" path="fmea_pdf/" />
+    <files-path name="fmea_csv" path="fmea_csv/" />
     <cache-path name="reports" path="reports/" />
     <cache-path name="downloads" path="downloads/" />
 </paths>
