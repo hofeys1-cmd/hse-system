@@ -207,6 +207,46 @@ class DefenseRepository(private val db: HseDatabase, private val sync: SyncEngin
     }
 }
 
+// ---------------- محیط زیست ----------------
+
+class EnvironmentRepository(private val db: HseDatabase, private val sync: SyncEngine) {
+    fun observeAll() = db.environmentDao().observeAll()
+    fun observeTotalCount() = db.environmentDao().observeTotalCount()
+    fun observeOpenCount() = db.environmentDao().observeOpenCount()
+
+    suspend fun add(
+        user: UserEntity, type: EnvironmentalType, title: String, description: String, location: String,
+        parameter: String, measuredValue: String, standardLimit: String,
+        severity: Severity, status: HseStatus, dueDate: Long
+    ) {
+        val now = System.currentTimeMillis()
+        val record = EnvironmentalRecordEntity(
+            id = UUID.randomUUID().toString(), type = type.name, title = title, description = description,
+            location = location, parameter = parameter, measuredValue = measuredValue, standardLimit = standardLimit,
+            severity = severity.name, status = status.name, dueDate = dueDate,
+            createdAt = now, updatedAt = now, createdBy = user.fullName, syncState = newSyncState()
+        )
+        db.environmentDao().upsert(record)
+        sync.collection(Collections.ENV_RECORDS)?.let { sync.enqueueUpsert(it, record, 0) }
+        db.logDao().insert(logEntry(user, "ثبت رکورد محیط زیست", "${type.fa}: $title"))
+    }
+
+    suspend fun updateStatus(user: UserEntity, record: EnvironmentalRecordEntity, status: HseStatus, actionTaken: String) {
+        val updated = record.copy(
+            status = status.name, actionTaken = actionTaken,
+            updatedAt = System.currentTimeMillis(), version = record.version + 1, syncState = newSyncState()
+        )
+        db.environmentDao().upsert(updated)
+        sync.collection(Collections.ENV_RECORDS)?.let { sync.enqueueUpsert(it, updated, record.updatedAt) }
+        db.logDao().insert(logEntry(user, "تغییر وضعیت رکورد محیط زیست", "${record.title} → ${status.fa}"))
+    }
+
+    suspend fun delete(user: UserEntity, record: EnvironmentalRecordEntity) {
+        sync.moveToRecycleBin(Collections.ENV_RECORDS, record.id, user.id, user.fullName)
+        db.logDao().insert(logEntry(user, "حذف رکورد محیط زیست", record.title))
+    }
+}
+
 // ---------------- چک‌لیست‌ها ----------------
 
 class ChecklistRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {

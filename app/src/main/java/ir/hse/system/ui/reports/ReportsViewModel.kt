@@ -81,6 +81,7 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
             val hse = c.db.hseDao().between(range.from, range.to)
             val medical = c.db.medicalDao().countBetween(range.from, range.to)
             val defense = c.db.defenseDao().countBetween(range.from, range.to)
+            val env = c.db.environmentDao().between(range.from, range.to)
             val entries = c.db.checklistDao().entriesBetween(range.from, range.to)
             val docs = c.db.docDao().countBetween(range.from, range.to)
             val ins = c.db.instructionDao().countBetween(range.from, range.to)
@@ -99,6 +100,8 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
                 highSeverity = hse.count { it.severity in setOf("HIGH", "CRITICAL") },
                 medicalCount = medical,
                 defenseCount = defense,
+                envCount = env.size,
+                envOpen = env.count { it.status != "CLOSED" },
                 checklists = entries.size,
                 checklistsApproved = entries.count { it.approvalStatus == "APPROVED" },
                 documents = docs,
@@ -126,6 +129,8 @@ class ReportsViewModel(private val c: AppContainer) : ViewModel() {
         rows += listOf("شدت زیاد/بحرانی", JalaliDate.toFa(s.highSeverity))
         rows += listOf("رکوردهای بهداری", JalaliDate.toFa(s.medicalCount))
         rows += listOf("رکوردهای پدافند غیرعامل", JalaliDate.toFa(s.defenseCount))
+        rows += listOf("رکوردهای محیط زیست", JalaliDate.toFa(s.envCount))
+        rows += listOf("موارد باز محیط زیست", JalaliDate.toFa(s.envOpen))
         rows += listOf("چک‌لیست‌های تکمیل‌شده", JalaliDate.toFa(s.checklists))
         rows += listOf("چک‌لیست‌های تأییدشده", JalaliDate.toFa(s.checklistsApproved))
         rows += listOf("بازدیدهای آتش‌نشانی", JalaliDate.toFa(s.fireInspections))
@@ -199,6 +204,8 @@ data class ReportSummary(
     val highSeverity: Int,
     val medicalCount: Int,
     val defenseCount: Int,
+    val envCount: Int = 0,
+    val envOpen: Int = 0,
     val checklists: Int,
     val checklistsApproved: Int,
     val documents: Int,

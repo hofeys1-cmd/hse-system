@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 
 /**
  * صفحه ورود به سامانه — مطابق طرح سازمانی:
- * هدر تصویری پالایشگاه و کارگر HSE، کارت ورود، ورود بیومتریک، درخواست حساب و دسترسی سریع
+ * هدر تصویری مجتمع فولاد بافق، کارت ورود، ورود بیومتریک، درخواست حساب و دسترسی سریع
  */
 @Composable
 fun LoginScreen(vm: LoginViewModel) {
@@ -359,6 +359,11 @@ fun LoginScreen(vm: LoginViewModel) {
                         color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp, fontFamily = Vazirmatn
                     )
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "مجتمع فولاد بافق (MISCO)",
+                    color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontFamily = Vazirmatn
+                )
                 Spacer(Modifier.height(18.dp))
             }
         }
@@ -433,25 +438,31 @@ private fun LoginHero() {
                 .width(196.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            HseLogo(size = 74)
+            MiscoLogoBadge(logoHeight = 40.dp)
+            Spacer(Modifier.height(8.dp))
             Text(
-                "HSE", color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Bold,
+                "HSE", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 fontFamily = Vazirmatn, letterSpacing = 1.sp
             )
             Text(
                 "Health • Safety • Environment", color = Color.White.copy(alpha = 0.92f),
                 fontSize = 9.5.sp, fontFamily = Vazirmatn, maxLines = 1
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 fontFamily = Vazirmatn, textAlign = TextAlign.Center, lineHeight = 23.sp
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "مجتمع فولاد بافق",
+                color = HseColors.BrightGreenSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+            )
+            Spacer(Modifier.height(3.dp))
             Text(
                 "ایمنی امروز، آینده‌ای پایدار",
-                color = Color.White.copy(alpha = 0.95f), fontSize = 12.5.sp, fontFamily = Vazirmatn
+                color = Color.White.copy(alpha = 0.95f), fontSize = 12.sp, fontFamily = Vazirmatn
             )
         }
 

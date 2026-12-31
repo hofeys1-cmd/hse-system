@@ -212,21 +212,22 @@ private fun DashboardHero(user: UserEntity?, unread: Int, onBell: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                HseLogo(size = 68)
+                MiscoLogoBadge(logoHeight = 40.dp)
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    "HSE", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                    "HSE", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold,
                     fontFamily = Vazirmatn, letterSpacing = 1.sp
                 )
                 Text(
                     "Health • Safety • Environment",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 10.5.sp, fontFamily = Vazirmatn
-                )
-                Spacer(Modifier.height(9.dp))
-                Text(
-                    "به سامانه جامع HSE خوش آمدید",
-                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                    color = Color.White.copy(alpha = 0.92f), fontSize = 10.sp, fontFamily = Vazirmatn
                 )
                 Spacer(Modifier.height(7.dp))
+                Text(
+                    "به سامانه جامع HSE مجتمع فولاد بافق خوش آمدید",
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Vazirmatn
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Rounded.CalendarMonth, null, tint = Color.White.copy(alpha = 0.92f),
@@ -283,6 +284,18 @@ private fun StatsGrid(stats: DashboardStats, onOpen: (String) -> Unit) {
                 value = stats.incidents, label = "گزارش‌های حادثه",
                 trend = stats.incidentsTrend, modifier = Modifier.weight(1f)
             ) { onOpen(HseDestination.HSE) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox(
+                icon = Icons.Rounded.Eco, color = HseColors.SafetyGreen,
+                value = stats.envRecords, label = "رکوردهای محیط زیست",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.ENV) }
+            StatBox(
+                icon = Icons.Rounded.FireExtinguisher, color = HseColors.WarningOrange,
+                value = stats.fireEquipment, label = "تجهیزات آتش‌نشانی",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.FIRE) }
         }
     }
 }
@@ -365,6 +378,7 @@ private fun QuickAccessGrid(permissions: Set<Permission>, onOpen: (String) -> Un
         QuickItem("آتش‌نشانی", Icons.Rounded.FireExtinguisher, HseColors.RedBright, HseDestination.FIRE, listOf(Permission.VIEW_FIRE)),
         QuickItem("بهداری", Icons.Rounded.MedicalServices, HseColors.RedBright, HseDestination.MEDICAL, listOf(Permission.VIEW_MEDICAL)),
         QuickItem("HSE گزارش‌ها", Icons.Rounded.HealthAndSafety, HseColors.SafetyGreen, HseDestination.HSE, listOf(Permission.VIEW_HSE)),
+        QuickItem("محیط زیست", Icons.Rounded.Eco, HseColors.SafetyGreen, HseDestination.ENV, listOf(Permission.VIEW_ENV)),
         QuickItem("گزارش‌ها", Icons.Rounded.BarChart, HseColors.BrightGreen, HseDestination.REPORTS, listOf(Permission.VIEW_REPORTS)),
         QuickItem("کنترل اسناد", Icons.Rounded.Folder, HseColors.TealBright, HseDestination.DOCUMENTS, listOf(Permission.VIEW_DOCS)),
         QuickItem("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.Amber, HseDestination.INSTRUCTIONS),
@@ -378,12 +392,12 @@ private fun QuickAccessGrid(permissions: Set<Permission>, onOpen: (String) -> Un
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        items.chunked(4).forEach { rowItems ->
+        items.chunked(3).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 rowItems.forEach { item ->
                     QuickTile(item, Modifier.weight(1f)) { onOpen(item.route) }
                 }
-                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -484,6 +498,7 @@ private fun ActivityRow(log: ActivityLogEntity) {
 }
 
 private fun activityStyle(action: String): Pair<ImageVector, Color> = when {
+    action.contains("محیط زیست") || action.contains("زیست") -> Icons.Rounded.Eco to HseColors.SafetyGreen
     action.contains("گزارش") -> Icons.Rounded.HealthAndSafety to HseColors.SafetyGreen
     action.contains("دستورالعمل") -> Icons.Rounded.Description to HseColors.SkyBlue
     action.contains("چک‌لیست") || action.contains("چک لیست") -> Icons.AutoMirrored.Rounded.Assignment to HseColors.BrightGreen

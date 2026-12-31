@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import ir.hse.system.core.designsystem.HseLogo
+import ir.hse.system.core.designsystem.MiscoLogoBadge
 
 /**
  * ورود سریع با اثر انگشت / داده بیومتریک دستگاه برای نشست‌های به‌خاطرسپاری‌شده
@@ -62,7 +62,7 @@ fun BiometricGate(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            HseLogo(size = 72)
+            MiscoLogoBadge(logoHeight = 46.dp)
             Spacer(Modifier.height(24.dp))
             Icon(Icons.Rounded.Fingerprint, null, modifier = Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))

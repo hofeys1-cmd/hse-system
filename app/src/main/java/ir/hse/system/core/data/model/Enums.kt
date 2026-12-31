@@ -7,6 +7,7 @@ enum class Role(val fa: String) {
     FIRE_MANAGER("مدیر آتش‌نشانی"),
     MEDICAL_MANAGER("مدیر بهداری"),
     DEFENSE_MANAGER("مدیر پدافند غیرعامل"),
+    ENV_MANAGER("مدیر محیط زیست"),
     DOC_CONTROL("مسئول کنترل اسناد"),
     USER("کاربر عادی"),
     INSPECTOR("ناظر و بازرس");
@@ -20,6 +21,7 @@ enum class Role(val fa: String) {
 enum class Permission {
     VIEW_DASHBOARD, VIEW_HSE, EDIT_HSE, VIEW_MEDICAL, EDIT_MEDICAL,
     VIEW_FIRE, EDIT_FIRE, VIEW_DEFENSE, EDIT_DEFENSE,
+    VIEW_ENV, EDIT_ENV,
     VIEW_DOCS, MANAGE_CHECKLISTS, FILL_CHECKLISTS,
     MANAGE_DOCS, MANAGE_INSTRUCTIONS, VIEW_REPORTS, EXPORT_REPORTS,
     MANAGE_USERS, VIEW_LOGS, MANAGE_SYNC
@@ -34,8 +36,8 @@ object RolePermissions {
     private val map: Map<Role, Set<Permission>> = mapOf(
         Role.SUPER_ADMIN to Permission.entries.toSet(),
         Role.HSE_MANAGER to base + reporter + reports + setOf(
-            Permission.VIEW_FIRE, Permission.VIEW_DEFENSE, Permission.MANAGE_CHECKLISTS,
-            Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_LOGS, Permission.MANAGE_SYNC
+            Permission.VIEW_FIRE, Permission.VIEW_DEFENSE, Permission.VIEW_ENV, Permission.EDIT_ENV,
+            Permission.MANAGE_CHECKLISTS, Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_LOGS, Permission.MANAGE_SYNC
         ),
         Role.FIRE_MANAGER to base + reporter + reports + setOf(
             Permission.VIEW_FIRE, Permission.EDIT_FIRE, Permission.MANAGE_SYNC
@@ -46,13 +48,16 @@ object RolePermissions {
         Role.DEFENSE_MANAGER to base + reports + setOf(
             Permission.VIEW_DEFENSE, Permission.EDIT_DEFENSE, Permission.MANAGE_SYNC
         ),
+        Role.ENV_MANAGER to base + reports + setOf(
+            Permission.VIEW_ENV, Permission.EDIT_ENV, Permission.MANAGE_SYNC
+        ),
         Role.DOC_CONTROL to base + setOf(
             Permission.MANAGE_DOCS, Permission.MANAGE_INSTRUCTIONS, Permission.VIEW_REPORTS,
             Permission.EXPORT_REPORTS, Permission.VIEW_LOGS
         ),
         Role.USER to base + reporter,
         Role.INSPECTOR to base + setOf(
-            Permission.VIEW_HSE, Permission.VIEW_FIRE, Permission.VIEW_DEFENSE,
+            Permission.VIEW_HSE, Permission.VIEW_FIRE, Permission.VIEW_DEFENSE, Permission.VIEW_ENV,
             Permission.VIEW_REPORTS, Permission.EXPORT_REPORTS
         )
     )
@@ -109,6 +114,19 @@ enum class DefenseType(val fa: String) {
     INSPECTION("گزارش بازدید"), VULNERABILITY("آسیب‌پذیری"),
     PROTECTION_ACTION("اقدام حفاظتی"), READINESS("وضعیت آمادگی");
     companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: INSPECTION }
+}
+
+/** انواع رکوردهای زیست‌محیطی (محیط زیست) مطابق جنبه‌های مهم زیست‌محیطی مجتمع فولاد */
+enum class EnvironmentalType(val fa: String) {
+    WASTE("پسماند و ضایعات صنعتی"),
+    WASTEWATER("پساب و فاضلاب"),
+    AIR_EMISSION("آلودگی هوا و انتشار گازها"),
+    HAZARDOUS_MATERIAL("مواد شیمیایی و خطرناک"),
+    WATER_ENERGY("مصرف آب و انرژی"),
+    ENV_MONITORING("پایش زیست‌محیطی"),
+    ENV_INSPECTION("بازدید و عدم‌انطباق"),
+    ENV_INCIDENT("حادثه و شکایت زیست‌محیطی");
+    companion object { fun from(name: String?) = entries.firstOrNull { it.name == name } ?: ENV_MONITORING }
 }
 
 enum class DocStatus(val fa: String) {

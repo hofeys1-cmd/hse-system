@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,7 +62,10 @@ fun HseScreen(onBack: () -> Unit) {
     ) {
         // فیلترها
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
@@ -75,6 +79,11 @@ fun HseScreen(onBack: () -> Unit) {
                 label = { Text("حوادث") }
             )
             FilterChip(
+                selected = filterType == HseReportType.NEAR_MISS,
+                onClick = { filterType = if (filterType == HseReportType.NEAR_MISS) null else HseReportType.NEAR_MISS },
+                label = { Text("شبه‌حادثه") }
+            )
+            FilterChip(
                 selected = filterType == HseReportType.UNSAFE_CONDITION,
                 onClick = { filterType = if (filterType == HseReportType.UNSAFE_CONDITION) null else HseReportType.UNSAFE_CONDITION },
                 label = { Text("شرایط ناایمن") }
@@ -83,6 +92,11 @@ fun HseScreen(onBack: () -> Unit) {
                 selected = filterType == HseReportType.UNSAFE_BEHAVIOR,
                 onClick = { filterType = if (filterType == HseReportType.UNSAFE_BEHAVIOR) null else HseReportType.UNSAFE_BEHAVIOR },
                 label = { Text("رفتار ناایمن") }
+            )
+            FilterChip(
+                selected = filterType == HseReportType.CORRECTIVE_ACTION,
+                onClick = { filterType = if (filterType == HseReportType.CORRECTIVE_ACTION) null else HseReportType.CORRECTIVE_ACTION },
+                label = { Text("اقدام اصلاحی") }
             )
         }
 

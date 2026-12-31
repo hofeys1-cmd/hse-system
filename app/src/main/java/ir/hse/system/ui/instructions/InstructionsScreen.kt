@@ -184,7 +184,7 @@ fun InstructionsScreen(onBack: () -> Unit) {
                     AddOptionCard(
                         icon = Icons.Rounded.LibraryBooks, color = HseColors.SafetyGreen,
                         title = "کتابخانه دستورالعمل‌های استاندارد",
-                        subtitle = "۱۲ دستورالعمل آماده مطابق قوانین ایران و استانداردهای بین‌المللی"
+                        subtitle = "${PersianText.fa(InstructionLibrary.items.size)} دستورالعمل آماده مطابق قوانین ایران و استانداردهای بین‌المللی"
                     ) {
                         showChooser = false; showLibrary = true
                     }

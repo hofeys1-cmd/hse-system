@@ -11,12 +11,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         UserEntity::class, HseReportEntity::class, MedicalRecordEntity::class,
         FireEquipmentEntity::class, FireInspectionEntity::class, DefenseRecordEntity::class,
+        EnvironmentalRecordEntity::class,
         ChecklistTemplateEntity::class, ChecklistEntryEntity::class,
         DocumentEntity::class, InstructionEntity::class, InstructionReadEntity::class,
         ActivityLogEntity::class, SyncOpEntity::class, NotificationEntity::class,
         RecycleBinEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class HseDatabase : RoomDatabase() {
@@ -25,6 +26,7 @@ abstract class HseDatabase : RoomDatabase() {
     abstract fun medicalDao(): MedicalDao
     abstract fun fireDao(): FireDao
     abstract fun defenseDao(): DefenseDao
+    abstract fun environmentDao(): EnvironmentDao
     abstract fun checklistDao(): ChecklistDao
     abstract fun docDao(): DocDao
     abstract fun instructionDao(): InstructionDao
@@ -61,11 +63,26 @@ abstract class HseDatabase : RoomDatabase() {
             }
         }
 
+        /** افزودن بخش محیط زیست (حفظ داده‌های موجود) */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `environmental_records` (" +
+                        "`id` TEXT NOT NULL, `type` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`description` TEXT NOT NULL, `location` TEXT NOT NULL, `parameter` TEXT NOT NULL, " +
+                        "`measuredValue` TEXT NOT NULL, `standardLimit` TEXT NOT NULL, `severity` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `actionTaken` TEXT NOT NULL, `dueDate` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `createdBy` TEXT NOT NULL, " +
+                        "`syncState` TEXT NOT NULL, `version` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
         fun get(context: Context): HseDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, HseDatabase::class.java, NAME
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }

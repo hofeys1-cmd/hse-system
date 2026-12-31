@@ -17,6 +17,7 @@ object HseDestination {
     const val MEDICAL = "medical"
     const val FIRE = "fire"
     const val DEFENSE = "defense"
+    const val ENV = "environment"
     const val CHECKLISTS = "checklists"
     const val DOCUMENTS = "documents"
     const val INSTRUCTIONS = "instructions"

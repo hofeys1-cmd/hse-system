@@ -135,6 +135,28 @@ data class DefenseRecordEntity(
 ) : Syncable
 
 @Serializable
+@Entity(tableName = "environmental_records")
+data class EnvironmentalRecordEntity(
+    @PrimaryKey override val id: String,
+    val type: String,           // EnvironmentalType
+    val title: String,
+    val description: String = "",
+    val location: String = "",
+    val parameter: String = "",         // شاخص/پارامتر پایش (مثلاً COD، NOx، PM، صدا)
+    val measuredValue: String = "",     // مقدار اندازه‌گیری‌شده
+    val standardLimit: String = "",     // حد مجاز قانونی/استاندارد
+    val severity: String = "MEDIUM",    // Severity
+    val status: String = "OPEN",        // HseStatus
+    val actionTaken: String = "",
+    val dueDate: Long = 0,
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String,
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+@Serializable
 data class ChecklistAnswer(val item: String, val ok: Boolean?, val note: String = "")
 
 @Serializable

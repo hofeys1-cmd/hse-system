@@ -33,6 +33,7 @@ service cloud.firestore {
     function isMedicalManager() { return role() == 'MEDICAL_MANAGER'; }
     function isFireManager() { return role() == 'FIRE_MANAGER'; }
     function isDefenseManager() { return role() == 'DEFENSE_MANAGER'; }
+    function isEnvManager() { return role() == 'ENV_MANAGER'; }
     function isDocControl() { return role() == 'DOC_CONTROL'; }
 
     // نقش‌های دارای مجوز ویرایش HSE
@@ -100,6 +101,13 @@ service cloud.firestore {
       allow read: if signedIn() && (isSuperAdmin() || isDefenseManager() || isHseManager() || role() == 'INSPECTOR');
       allow create, update: if signedIn() && (isSuperAdmin() || isDefenseManager());
       allow delete: if signedIn() && (isSuperAdmin() || isDefenseManager());
+    }
+
+    // ---------- محیط زیست ----------
+    match /environmental_records/{recordId} {
+      allow read: if signedIn() && (isSuperAdmin() || isEnvManager() || isHseManager() || role() == 'INSPECTOR');
+      allow create, update: if signedIn() && (isSuperAdmin() || isEnvManager() || isHseManager());
+      allow delete: if signedIn() && (isSuperAdmin() || isEnvManager() || isHseManager());
     }
 
     // ---------- چک‌لیست‌ها ----------

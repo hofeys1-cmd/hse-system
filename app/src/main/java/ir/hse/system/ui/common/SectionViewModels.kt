@@ -144,6 +144,37 @@ class DefenseViewModel(c: AppContainer) : SectionViewModel(c) {
     }
 }
 
+// ================= محیط زیست =================
+
+class EnvironmentViewModel(c: AppContainer) : SectionViewModel(c) {
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_ENV) } == true
+
+    val records = c.envRepo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun add(
+        type: EnvironmentalType, title: String, description: String, location: String,
+        parameter: String, measuredValue: String, standardLimit: String,
+        severity: Severity, status: HseStatus, dueDate: Long
+    ) {
+        viewModelScope.launch {
+            c.envRepo.add(
+                requireUser(), type, title, description, location,
+                parameter, measuredValue, standardLimit, severity, status, dueDate
+            )
+        }
+    }
+
+    fun updateStatus(record: EnvironmentalRecordEntity, status: HseStatus, actionTaken: String) {
+        viewModelScope.launch { c.envRepo.updateStatus(requireUser(), record, status, actionTaken) }
+    }
+
+    fun delete(record: EnvironmentalRecordEntity) {
+        viewModelScope.launch { c.syncEngine.moveToRecycleBin("environmental_records", record.id, requireUser().id, requireUser().fullName) }
+    }
+}
+
 // ================= چک‌لیست‌ها =================
 
 class ChecklistViewModel(c: AppContainer) : SectionViewModel(c) {

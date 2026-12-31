@@ -33,6 +33,8 @@ data class DashboardStats(
     val incidents: Int = 0,
     val fireEquipment: Int = 0,
     val faultyEquipment: Int = 0,
+    val envRecords: Int = 0,
+    val envOpen: Int = 0,
     // درصد تغییر نسبت به ۳۰ روز قبل (null یعنی داده‌ای برای مقایسه نیست)
     val instructionsTrend: Int? = null,
     val checklistsTrend: Int? = null,
@@ -60,7 +62,9 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     private data class ExtraData(
         val equipment: Int,
         val faulty: Int,
-        val logs: List<ActivityLogEntity>
+        val logs: List<ActivityLogEntity>,
+        val envTotal: Int,
+        val envOpen: Int
     )
 
     private val domainFlow = combine(
@@ -76,9 +80,11 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     private val extraFlow = combine(
         c.fireRepo.observeEquipmentCount(),
         c.fireRepo.observeFaultyCount(),
-        c.db.logDao().observeRecent(8)
-    ) { equipment, faulty, logs ->
-        ExtraData(equipment, faulty, logs)
+        c.db.logDao().observeRecent(8),
+        c.envRepo.observeTotalCount(),
+        c.envRepo.observeOpenCount()
+    ) { equipment, faulty, logs, envTotal, envOpen ->
+        ExtraData(equipment, faulty, logs, envTotal, envOpen)
     }
 
     val stats: StateFlow<DashboardStats> = combine(domainFlow, extraFlow, c.hseRepo.observeUrgent()) { d, e, urgent ->
@@ -97,6 +103,8 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
             incidents = incidents.size,
             fireEquipment = e.equipment,
             faultyEquipment = e.faulty,
+            envRecords = e.envTotal,
+            envOpen = e.envOpen,
             instructionsTrend = trendPercent(d.instructionsAll.map { it.createdAt }),
             checklistsTrend = trendPercent(d.entriesAll.map { it.createdAt }),
             docsTrend = trendPercent(d.docsAll.map { it.createdAt }),

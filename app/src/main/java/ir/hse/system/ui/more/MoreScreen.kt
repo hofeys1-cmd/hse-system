@@ -1,5 +1,6 @@
 package ir.hse.system.ui.more
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,9 +14,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ir.hse.system.R
 import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.designsystem.*
 import ir.hse.system.ui.navigation.HseDestination
@@ -47,6 +54,7 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
         Item(HseDestination.FIRE, "آتش‌نشانی", "تجهیزات و بازدیدهای دوره‌ای", Icons.Rounded.LocalFireDepartment, HseColors.DangerRed, Permission.VIEW_FIRE),
         Item(HseDestination.MEDICAL, "بهداری", "رکوردهای پزشکی محرمانه", Icons.Rounded.MedicalServices, HseColors.DangerRed, Permission.VIEW_MEDICAL),
         Item(HseDestination.DEFENSE, "پدافند غیرعامل", "آسیب‌پذیری و اقدامات حفاظتی", Icons.Rounded.GppGood, HseColors.OrgBlue, Permission.VIEW_DEFENSE),
+        Item(HseDestination.ENV, "محیط زیست", "پسماند، پساب، هوا، مواد خطرناک و پایش", Icons.Rounded.Eco, HseColors.SafetyGreen, Permission.VIEW_ENV),
         Item(HseDestination.REPORTS, "گزارش‌های مدیریتی", "آمار، روند و خروجی PDF/Excel", Icons.Rounded.BarChart, HseColors.SafetyGreen, Permission.VIEW_REPORTS)
     ).filter { it.need == null || permissions.contains(it.need) }
 
@@ -106,6 +114,49 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
                         )
                     }
                     Icon(Icons.Rounded.ChevronLeft, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            // کارت معرفی مجتمع و سامانه
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().height(168.dp)) {
+                    Image(
+                        painter = painterResource(R.drawable.photo_mill),
+                        contentDescription = "خط تولید مجتمع فولاد بافق",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    HseColors.NavyDeep.copy(alpha = 0.25f),
+                                    HseColors.NavyDeep.copy(alpha = 0.88f)
+                                )
+                            )
+                        )
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        MiscoLogoBadge(logoHeight = 30.dp, corner = 10.dp)
+                        Column {
+                            Text(
+                                "مجتمع فولاد بافق",
+                                color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                fontFamily = Vazirmatn
+                            )
+                            Text(
+                                "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست (HSE)",
+                                color = Color.White.copy(alpha = 0.9f), fontSize = 11.5.sp, fontFamily = Vazirmatn
+                            )
+                        }
+                    }
                 }
             }
         }

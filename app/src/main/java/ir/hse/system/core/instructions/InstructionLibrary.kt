@@ -33,7 +33,7 @@ data class LibraryInstruction(
  */
 object InstructionLibrary {
     val items: List<LibraryInstruction>
-        get() = partOne + partTwo
+        get() = partOne + partTwo + partThree + partFour
 }
 
 internal val partOne = listOf(

@@ -1,12 +1,15 @@
 package ir.hse.system.core.util
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import ir.hse.system.R
 import java.io.File
 
 /** داده خام برای خروجی گزارش */
@@ -23,6 +26,7 @@ object ReportExporter {
     fun csv(table: ExportTable): String = buildString {
         append("\uFEFF")
         append(csvRow(listOf(table.title)))
+        append(csvRow(listOf("مجتمع فولاد بافق (MISCO) — سامانه جامع مدیریت HSE")))
         append(csvRow(listOf("بازه: ${table.periodLabel}")))
         append('\n')
         append(csvRow(table.columns))
@@ -72,6 +76,19 @@ object ReportExporter {
         }
         val headerBg = Paint().apply { color = Color.rgb(30, 95, 138) }
         val stripeBg = Paint().apply { color = Color.rgb(244, 247, 250) }
+        val footerPaint = Paint().apply {
+            color = Color.rgb(91, 112, 131)
+            textSize = 8f
+            textAlign = Paint.Align.CENTER
+        }
+        val footerLine = Paint().apply { color = Color.rgb(214, 224, 234); strokeWidth = 0.6f }
+
+        // نشان رسمی مجتمع فولاد بافق در سرصفحه خروجی
+        val logo: Bitmap? = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.misco_logo_large)
+        } catch (e: Exception) {
+            null
+        }
 
         val rowHeight = 18f
         val colWidths = distributeWidths(table.columns.size, pageWidth - 2 * margin)
@@ -80,15 +97,16 @@ object ReportExporter {
         var pageNumber = 1
         var page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
         var canvas: Canvas = page.canvas
-        var y = drawHeader(canvas, table, margin, titlePaint, headerPaint, headerBg, colWidths)
+        var y = drawHeader(canvas, table, margin, titlePaint, headerPaint, headerBg, colWidths, logo, pageWidth.toFloat())
 
         table.rows.forEachIndexed { index, row ->
             if (y + rowHeight > pageHeight - margin) {
+                drawFooter(canvas, pageNumber, pageHeight, margin, footerPaint, footerLine)
                 doc.finishPage(page)
                 pageNumber++
                 page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
                 canvas = page.canvas
-                y = drawHeader(canvas, table, margin, titlePaint, headerPaint, headerBg, colWidths)
+                y = drawHeader(canvas, table, margin, titlePaint, headerPaint, headerBg, colWidths, logo, pageWidth.toFloat())
             }
             if (index % 2 == 1) {
                 canvas.drawRect(margin, y, pageWidth - margin, y + rowHeight, stripeBg)
@@ -101,6 +119,7 @@ object ReportExporter {
             }
             y += rowHeight
         }
+        drawFooter(canvas, pageNumber, pageHeight, margin, footerPaint, footerLine)
         doc.finishPage(page)
 
         context.contentResolver.openOutputStream(uri)?.use { out ->
@@ -120,12 +139,19 @@ object ReportExporter {
 
     private fun drawHeader(
         canvas: Canvas, table: ExportTable, margin: Float,
-        titlePaint: Paint, headerPaint: Paint, headerBg: Paint, colWidths: List<Float>
+        titlePaint: Paint, headerPaint: Paint, headerBg: Paint, colWidths: List<Float>,
+        logo: Bitmap?, pageWidth: Float
     ): Float {
-        val pageWidth = canvas.width.toFloat()
+        // نشان MISCO در گوشه چپ سرصفحه (چیدمان راست‌به‌چپ)
+        if (logo != null && logo.width > 0) {
+            val h = 26f
+            val w = h * logo.width / logo.height
+            val dest = android.graphics.RectF(margin, margin - 2f, margin + w, margin - 2f + h)
+            canvas.drawBitmap(logo, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
         canvas.drawText(table.title, pageWidth - margin, margin + 14f, titlePaint)
         val sub = Paint(titlePaint).apply { textSize = 10f; typeface = Typeface.DEFAULT }
-        canvas.drawText("بازه: ${table.periodLabel} — سامانه جامع مدیریت HSE", pageWidth - margin, margin + 30f, sub)
+        canvas.drawText("بازه: ${table.periodLabel} — سامانه جامع مدیریت HSE مجتمع فولاد بافق", pageWidth - margin, margin + 30f, sub)
 
         var y = margin + 46f
         canvas.drawRect(margin, y, pageWidth - margin, y + rowHeightPx, headerBg)
@@ -136,6 +162,15 @@ object ReportExporter {
             x -= w
         }
         return y + rowHeightPx
+    }
+
+    private fun drawFooter(canvas: Canvas, pageNumber: Int, pageHeight: Int, margin: Float, footerPaint: Paint, footerLine: Paint) {
+        val y = pageHeight - 30f
+        canvas.drawLine(margin, y, canvas.width - margin, y, footerLine)
+        canvas.drawText(
+            "مجتمع فولاد بافق (MISCO) — سامانه جامع مدیریت HSE | صفحه $pageNumber",
+            canvas.width / 2f, y + 12f, footerPaint
+        )
     }
 
     private val rowHeightPx = 18f

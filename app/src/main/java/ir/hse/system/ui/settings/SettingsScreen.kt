@@ -307,7 +307,7 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 Text("خروج از حساب کاربری")
             }
             Text(
-                "سامانه جامع مدیریت HSE • نسخه ${PersianText.digits(appVersion.ifBlank { "1.2.0 (3)" })}",
+                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.3.0 (4)" })}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

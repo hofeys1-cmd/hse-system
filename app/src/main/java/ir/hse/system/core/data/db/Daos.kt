@@ -248,6 +248,45 @@ interface DefenseDao {
 }
 
 @Dao
+interface EnvironmentDao {
+    @Query("SELECT * FROM environmental_records ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<EnvironmentalRecordEntity>>
+
+    @Query("SELECT * FROM environmental_records WHERE id = :id")
+    suspend fun byId(id: String): EnvironmentalRecordEntity?
+
+    @Query("SELECT * FROM environmental_records WHERE syncState != 'SYNCED'")
+    suspend fun pending(): List<EnvironmentalRecordEntity>
+
+    @Query("UPDATE environmental_records SET syncState = :state WHERE id = :id")
+    suspend fun setSyncState(id: String, state: String)
+
+    @Query("SELECT COUNT(*) FROM environmental_records")
+    fun observeTotalCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM environmental_records WHERE status != 'CLOSED'")
+    fun observeOpenCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM environmental_records WHERE createdAt BETWEEN :from AND :to")
+    suspend fun countBetween(from: Long, to: Long): Int
+
+    @Query("SELECT * FROM environmental_records WHERE createdAt BETWEEN :from AND :to ORDER BY createdAt DESC")
+    suspend fun between(from: Long, to: Long): List<EnvironmentalRecordEntity>
+
+    @Query("SELECT * FROM environmental_records")
+    suspend fun all(): List<EnvironmentalRecordEntity>
+
+    @Upsert
+    suspend fun upsert(record: EnvironmentalRecordEntity)
+
+    @Upsert
+    suspend fun upsertAll(records: List<EnvironmentalRecordEntity>)
+
+    @Query("DELETE FROM environmental_records WHERE id = :id")
+    suspend fun delete(id: String)
+}
+
+@Dao
 interface ChecklistDao {
     @Query("SELECT * FROM checklist_templates WHERE active = 1 ORDER BY createdAt DESC")
     fun observeTemplates(): Flow<List<ChecklistTemplateEntity>>

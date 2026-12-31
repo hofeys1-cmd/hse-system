@@ -89,6 +89,8 @@ fun ReportsScreen(onBack: () -> Unit) {
                         SummaryRow("شدت زیاد/بحرانی", s.highSeverity)
                         SummaryRow("رکوردهای بهداری", s.medicalCount)
                         SummaryRow("رکوردهای پدافند", s.defenseCount)
+                        SummaryRow("رکوردهای محیط زیست", s.envCount)
+                        SummaryRow("موارد باز محیط زیست", s.envOpen)
                         SummaryRow("چک‌لیست‌های تکمیل‌شده", s.checklists)
                         SummaryRow("چک‌لیست‌های تأییدشده", s.checklistsApproved)
                         SummaryRow("بازدیدهای آتش‌نشانی", s.fireInspections)

@@ -86,7 +86,7 @@ exports.createUser = onCall(async (request) => {
 exports.setUserRole = onCall(async (request) => {
   await requireSuperAdmin({ auth: request.auth });
   const { id, role } = request.data || {};
-  const allowedRoles = ["SUPER_ADMIN", "HSE_MANAGER", "FIRE_MANAGER", "MEDICAL_MANAGER", "DEFENSE_MANAGER", "DOC_CONTROL", "USER", "INSPECTOR"];
+  const allowedRoles = ["SUPER_ADMIN", "HSE_MANAGER", "FIRE_MANAGER", "MEDICAL_MANAGER", "DEFENSE_MANAGER", "ENV_MANAGER", "DOC_CONTROL", "USER", "INSPECTOR"];
   if (!id || !allowedRoles.includes(role)) {
     throw new HttpsError("invalid-argument", "نقش نامعتبر است");
   }

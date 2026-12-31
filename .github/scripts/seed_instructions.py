@@ -22,6 +22,8 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 FILES = [
     "app/src/main/java/ir/hse/system/core/instructions/InstructionLibrary.kt",
     "app/src/main/java/ir/hse/system/core/instructions/InstructionLibraryPart2.kt",
+    "app/src/main/java/ir/hse/system/core/instructions/InstructionLibraryPart3.kt",
+    "app/src/main/java/ir/hse/system/core/instructions/InstructionLibraryPart4.kt",
 ]
 REQUIRED = [
     "code", "title", "category", "keywords", "summary", "purpose", "scope",
@@ -74,8 +76,8 @@ def load_library():
         missing = [k for k in REQUIRED if not it.get(k)]
         if missing:
             raise SystemExit(f"Library item {it.get('code')} missing fields: {missing}")
-    if len(items) != 12:
-        raise SystemExit(f"Expected 12 library instructions, parsed {len(items)}")
+    if len(items) != 28:
+        raise SystemExit(f"Expected 28 library instructions, parsed {len(items)}")
     return items
 
 

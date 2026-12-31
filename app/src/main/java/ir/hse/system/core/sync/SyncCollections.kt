@@ -14,6 +14,7 @@ object Collections {
     const val FIRE_EQUIPMENT = "fire_equipment"
     const val FIRE_INSPECTIONS = "fire_inspections"
     const val DEFENSE_RECORDS = "defense_records"
+    const val ENV_RECORDS = "environmental_records"
     const val CHECKLIST_TEMPLATES = "checklist_templates"
     const val CHECKLIST_ENTRIES = "checklist_entries"
     const val DOCUMENTS = "documents"
@@ -36,6 +37,7 @@ fun collectionLabel(name: String): String = when (name) {
     Collections.FIRE_EQUIPMENT -> "تجهیزات آتش‌نشانی"
     Collections.FIRE_INSPECTIONS -> "بازدید تجهیزات"
     Collections.DEFENSE_RECORDS -> "پدافند غیرعامل"
+    Collections.ENV_RECORDS -> "محیط زیست"
     Collections.CHECKLIST_TEMPLATES -> "قالب چک‌لیست"
     Collections.CHECKLIST_ENTRIES -> "چک‌لیست‌های تکمیل‌شده"
     Collections.DOCUMENTS -> "اسناد"
@@ -138,6 +140,7 @@ object SyncRegistry {
     /** فهرست همه مجموعه‌های همگام‌شونده */
     fun all(db: HseDatabase): List<SyncCollection<Syncable>> {
         val h = db.hseDao(); val m = db.medicalDao(); val f = db.fireDao(); val d = db.defenseDao()
+        val env = db.environmentDao()
         val c = db.checklistDao(); val doc = db.docDao(); val i = db.instructionDao()
         val list: List<SyncCollection<*>> = listOf(
             UserCollection(db),
@@ -146,6 +149,7 @@ object SyncRegistry {
             GenericCollection(Collections.FIRE_EQUIPMENT, FireEquipmentEntity.serializer(), f::upsertEquipmentAll, f::setEquipmentSyncState, f::pendingEquipment, f::allEquipment, f::deleteEquipment, f::equipmentById),
             GenericCollection(Collections.FIRE_INSPECTIONS, FireInspectionEntity.serializer(), f::upsertInspectionAll, f::setInspectionSyncState, f::pendingInspections, f::allInspections, f::deleteInspection, f::inspectionById),
             GenericCollection(Collections.DEFENSE_RECORDS, DefenseRecordEntity.serializer(), d::upsertAll, d::setSyncState, d::pending, d::all, d::delete, d::byId),
+            GenericCollection(Collections.ENV_RECORDS, EnvironmentalRecordEntity.serializer(), env::upsertAll, env::setSyncState, env::pending, env::all, env::delete, env::byId),
             GenericCollection(Collections.CHECKLIST_TEMPLATES, ChecklistTemplateEntity.serializer(), c::upsertTemplates, c::setTemplateSyncState, c::pendingTemplates, c::allTemplates, c::deleteTemplate, c::templateById),
             GenericCollection(Collections.CHECKLIST_ENTRIES, ChecklistEntryEntity.serializer(), c::upsertEntries, c::setEntrySyncState, c::pendingEntries, c::allEntries, c::deleteEntry, c::entryById),
             GenericCollection(Collections.DOCUMENTS, DocumentEntity.serializer(), doc::upsertAll, doc::setSyncState, doc::pending, doc::all, doc::delete, doc::byId),

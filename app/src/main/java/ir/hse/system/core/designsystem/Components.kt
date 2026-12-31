@@ -21,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.hse.system.R
@@ -35,6 +36,25 @@ fun HseLogo(size: Int = 64) {
         contentDescription = "لوگوی HSE",
         modifier = Modifier.size(size.dp)
     )
+}
+
+/** نشان رسمی مجتمع فولاد بافق (MISCO) روی زمینه سفید برای هدرهای تیره */
+@Composable
+fun MiscoLogoBadge(modifier: Modifier = Modifier, logoHeight: Dp = 40.dp, corner: Dp = 14.dp) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(corner))
+            .background(Color.White)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.misco_logo_large),
+            contentDescription = "لوگوی مجتمع فولاد بافق",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.height(logoHeight).aspectRatio(709f / 226f)
+        )
+    }
 }
 
 /** کارت آمار داشبورد */

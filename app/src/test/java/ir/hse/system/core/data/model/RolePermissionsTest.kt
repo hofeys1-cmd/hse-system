@@ -79,10 +79,29 @@ class RolePermissionsTest {
         assertEquals(
             setOf(
                 Role.SUPER_ADMIN, Role.HSE_MANAGER, Role.FIRE_MANAGER,
-                Role.MEDICAL_MANAGER, Role.DEFENSE_MANAGER
+                Role.MEDICAL_MANAGER, Role.DEFENSE_MANAGER, Role.ENV_MANAGER
             ),
             RolePermissions.rolesWith(Permission.MANAGE_SYNC).toSet()
         )
+    }
+
+    @Test fun `environment manager owns environment module and hse manager supervises it`() {
+        val env = RolePermissions.of(Role.ENV_MANAGER)
+        assertTrue(Permission.VIEW_ENV in env)
+        assertTrue(Permission.EDIT_ENV in env)
+        assertTrue(Permission.MANAGE_SYNC in env)
+        assertFalse(Permission.EDIT_HSE in env)
+        assertFalse(Permission.EDIT_FIRE in env)
+        assertFalse(Permission.VIEW_MEDICAL in env)
+        assertEquals(
+            setOf(Role.SUPER_ADMIN, Role.HSE_MANAGER, Role.ENV_MANAGER),
+            RolePermissions.rolesWith(Permission.EDIT_ENV).toSet()
+        )
+        assertTrue(Permission.VIEW_ENV in RolePermissions.of(Role.HSE_MANAGER))
+        assertTrue(Permission.EDIT_ENV in RolePermissions.of(Role.HSE_MANAGER))
+        assertTrue(Permission.VIEW_ENV in RolePermissions.of(Role.INSPECTOR))
+        assertFalse(Permission.EDIT_ENV in RolePermissions.of(Role.INSPECTOR))
+        assertFalse(Permission.VIEW_ENV in RolePermissions.of(Role.USER))
     }
 
     @Test fun `role parsing falls back to user`() {
