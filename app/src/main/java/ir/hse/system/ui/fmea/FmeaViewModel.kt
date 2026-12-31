@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +38,11 @@ class FmeaViewModel(c: AppContainer) : SectionViewModel(c) {
 
     override val canEdit: Boolean
         get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_FMEA) } == true
+
+    /** نسخه قابل مشاهده برای Compose (user در init به‌صورت غیرهمگام بارگذاری می‌شود) */
+    val canEditFlow: StateFlow<Boolean> = user
+        .map { u -> u?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_FMEA) } == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val risks = repo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

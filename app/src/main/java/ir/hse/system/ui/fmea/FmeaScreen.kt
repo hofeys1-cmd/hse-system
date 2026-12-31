@@ -85,7 +85,7 @@ fun FmeaScreen(onBack: () -> Unit) {
     val container = appContainer()
     val vm: FmeaViewModel = viewModel(initializer = { FmeaViewModel(container) })
     val risks by vm.risks.collectAsState()
-    val canEdit = vm.canEdit
+    val canEdit by vm.canEditFlow.collectAsState()
     val context = LocalContext.current
 
     var query by remember { mutableStateOf("") }
