@@ -27,7 +27,12 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import ir.hse.system.core.bale.BaleBotBrain
+import ir.hse.system.core.bale.BaleBotConfig
+import ir.hse.system.core.bale.isPlausibleBaleToken
+import ir.hse.system.core.data.model.Permission
 import ir.hse.system.core.data.model.Role
+import ir.hse.system.core.data.model.RolePermissions
 import ir.hse.system.core.designsystem.*
 import ir.hse.system.core.fmea.FmeaAiConfig
 import ir.hse.system.core.fmea.FmeaAiMode
@@ -72,6 +77,13 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
     var aiModel by remember(aiConfig.model) { mutableStateOf(aiConfig.model) }
     var aiKey by remember(aiConfig.apiKey) { mutableStateOf(aiConfig.apiKey) }
     var backups by remember { mutableStateOf<List<File>>(emptyList()) }
+    val canManageBot = user?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_INSURANCE) } == true
+    val baleConfig by container.session.baleConfig.collectAsState(initial = BaleBotConfig())
+    val baleState by container.baleBot.state.collectAsState()
+    var baleToken by remember(baleConfig.token) { mutableStateOf(baleConfig.token) }
+    var showBaleToken by remember { mutableStateOf(false) }
+    var baleMessage by remember { mutableStateOf("") }
+    var baleBusy by remember { mutableStateOf(false) }
     val appVersion = remember {
         runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -466,6 +478,145 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 }
             }
 
+            // ---------- ربات پیام‌رسان بله ----------
+            if (canManageBot) {
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.SmartToy, null, tint = HseColors.TealBright)
+                            Spacer(Modifier.width(8.dp))
+                            Text("ربات همیار بیمه در پیام‌رسان بله", style = MaterialTheme.typography.titleMedium, color = HseColors.OrgBlue)
+                        }
+                        Text(
+                            "ربات را در گروه مجتمع یا پیمانکاران عضو کنید. ربات هوشمند فقط به پیام‌هایی پاسخ می‌دهد که شامل «همیار بیمه ...» یا «همیار وضعیت بیمه ...» باشند و به سایر پیام‌های گروه هیچ واکنشی نشان نمی‌دهد. پاسخ‌ها از داده‌های واقعی ثبت‌شده در همین برنامه ساخته می‌شوند.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(color = HseColors.LightBlue, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("نمونه دستورهای قابل پاسخ:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = HseColors.DarkBlue)
+                                Text("«همیار وضعیت بیمه شرکت آریا سازه»", style = MaterialTheme.typography.bodySmall, color = HseColors.DarkBlue)
+                                Text("«همیار بیمه ${BaleBotBrain.COMPLEX_HINT}»", style = MaterialTheme.typography.bodySmall, color = HseColors.DarkBlue)
+                                Text("سایر پیام‌ها (گفتگوی عادی اعضا) نادیده گرفته می‌شوند.", style = MaterialTheme.typography.labelSmall, color = HseColors.TextSecondary)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusChip(
+                                when {
+                                    baleState.running -> "ربات فعال و در حال دریافت پیام"
+                                    baleConfig.enabled -> "ربات فعال است (در انتظار اتصال)"
+                                    else -> "ربات غیرفعال است"
+                                },
+                                when {
+                                    baleState.running -> HseColors.SafetyGreen
+                                    baleConfig.enabled -> HseColors.WarningOrange
+                                    else -> HseColors.TextSecondary
+                                }
+                            )
+                            if (baleState.connected && baleState.botUsername.isNotBlank()) {
+                                Text(
+                                    "@${baleState.botUsername}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = HseColors.OrgBlue
+                                )
+                            }
+                        }
+                        if (baleState.lastPollAt > 0) {
+                            Text(
+                                "آخرین بررسی پیام‌ها: ${JalaliDate.dateTime(baleState.lastPollAt)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (baleState.lastRepliedAt > 0) {
+                            Text(
+                                "آخرین پاسخ ارسالی: ${JalaliDate.dateTime(baleState.lastRepliedAt)} • ${JalaliDate.toFa(baleState.repliedCount)} پاسخ در این نشست",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (baleState.lastError.isNotBlank()) {
+                            Text(
+                                "آخرین خطا: ${baleState.lastError}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        OutlinedTextField(
+                            value = baleToken,
+                            onValueChange = { baleToken = it; baleMessage = "" },
+                            label = { Text("توکن ربات بله (از BotFather)") },
+                            leadingIcon = { Icon(Icons.Rounded.Key, null) },
+                            trailingIcon = {
+                                IconButton(onClick = { showBaleToken = !showBaleToken }) {
+                                    Icon(
+                                        if (showBaleToken) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        "نمایش توکن",
+                                        tint = HseColors.TextSecondary
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            visualTransformation = if (showBaleToken) VisualTransformation.None else PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        baleBusy = true
+                                        baleMessage = container.baleBot.configure(baleToken, true)
+                                        baleBusy = false
+                                    }
+                                },
+                                enabled = !baleBusy && baleToken.isNotBlank(),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (baleConfig.enabled) "اتصال مجدد ربات" else "ذخیره و فعال‌سازی ربات") }
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        baleBusy = true
+                                        baleMessage = container.baleBot.configure(baleToken, false)
+                                        baleBusy = false
+                                    }
+                                },
+                                enabled = !baleBusy && baleConfig.enabled,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("غیرفعال‌سازی") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        baleBusy = true
+                                        baleMessage = if (!isPlausibleBaleToken(baleToken)) {
+                                            "قالب توکن ربات معتبر نیست. توکن کامل را از BotFather بله کپی کنید."
+                                        } else {
+                                            container.baleBot.testConnection(baleToken).fold(
+                                                onSuccess = { "اتصال به بله برقرار شد؛ ربات: @${it.username.ifBlank { it.name }}" },
+                                                onFailure = { "اتصال ناموفق بود: ${it.message ?: "خطای ناشناخته"}" }
+                                            )
+                                        }
+                                        baleBusy = false
+                                    }
+                                },
+                                enabled = !baleBusy && baleToken.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("تست اتصال توکن") }
+                        }
+                        if (baleMessage.isNotBlank()) {
+                            Text(baleMessage, style = MaterialTheme.typography.bodySmall, color = HseColors.OrgBlue)
+                        }
+                        Text(
+                            "نکات امنیتی و اجرایی: توکن ربات فقط روی حافظه همین دستگاه ذخیره می‌شود و هرگز به فضای ابری همگام‌سازی، پشتیبان‌گیری یا لاگ ارسال نمی‌شود. برای ساخت ربات در بله به BotFather (ble.ir/botfather) مراجعه کنید. پاسخ‌گویی بدون تأخیر تا زمانی که برنامه باز است انجام می‌شود؛ در پس‌زمینه بررسی دوره‌ای هر ۱۵ دقیقه (در صورت اتصال اینترنت) اجرا می‌شود.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             if (profileMessage.isNotBlank()) {
                 Text(
                     profileMessage,
@@ -493,7 +644,7 @@ fun SettingsScreen(onLogout: () -> Unit, onNavigate: (String) -> Unit) {
                 Text("خروج از حساب کاربری")
             }
             Text(
-                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.6.0 (9)" })}",
+                "سامانه جامع مدیریت HSE — مجتمع فولاد بافق • نسخه ${PersianText.digits(appVersion.ifBlank { "1.7.0 (10)" })}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

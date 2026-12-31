@@ -152,6 +152,7 @@ private fun notificationStyle(type: String): Pair<ImageVector, Color> = when (ty
     "INSTRUCTION" -> Icons.Rounded.Description to HseColors.SafetyGreen
     "FIRE" -> Icons.Rounded.LocalFireDepartment to HseColors.DangerRed
     "FMEA" -> Icons.Rounded.Assessment to HseColors.TealBright
+    "INSURANCE" -> Icons.Rounded.HealthAndSafety to HseColors.TealBright
     "ENV" -> Icons.Rounded.Eco to HseColors.SafetyGreen
     "DEFENSE" -> Icons.Rounded.Shield to HseColors.Amber
     "MEDICAL" -> Icons.Rounded.LocalHospital to HseColors.OrgBlue
@@ -166,6 +167,7 @@ private fun notificationRoute(type: String): String? = when (type) {
     "ENV" -> HseDestination.ENV
     "FIRE" -> HseDestination.FIRE
     "FMEA" -> HseDestination.FMEA
+    "INSURANCE" -> HseDestination.INSURANCE
     "DEFENSE" -> HseDestination.DEFENSE
     "MEDICAL" -> HseDestination.MEDICAL
     "DOCUMENT" -> HseDestination.DOCUMENTS

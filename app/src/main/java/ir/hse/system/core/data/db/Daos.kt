@@ -621,3 +621,42 @@ interface FmeaDao {
     @Query("DELETE FROM fmea_risks WHERE id = :id")
     suspend fun delete(id: String)
 }
+
+@Dao
+interface InsuranceDao {
+    @Query("SELECT * FROM insurance_policies ORDER BY expiryDate ASC")
+    fun observeAll(): Flow<List<InsurancePolicyEntity>>
+
+    @Query("SELECT * FROM insurance_policies WHERE id = :id")
+    suspend fun byId(id: String): InsurancePolicyEntity?
+
+    @Query("SELECT * FROM insurance_policies")
+    suspend fun all(): List<InsurancePolicyEntity>
+
+    @Query("SELECT * FROM insurance_policies WHERE syncState != 'SYNCED'")
+    suspend fun pending(): List<InsurancePolicyEntity>
+
+    @Upsert
+    suspend fun upsert(policy: InsurancePolicyEntity)
+
+    @Upsert
+    suspend fun upsertAll(policies: List<InsurancePolicyEntity>)
+
+    @Query("UPDATE insurance_policies SET syncState = :state WHERE id = :id")
+    suspend fun setSyncState(id: String, state: String)
+
+    @Query("DELETE FROM insurance_policies WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT * FROM insurance_alert_log WHERE policyId = :policyId AND expiryDate = :expiryDate")
+    suspend fun alertsFor(policyId: String, expiryDate: Long): List<InsuranceAlertEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAlertIgnore(alert: InsuranceAlertEntity): Long
+
+    @Query("DELETE FROM insurance_alert_log WHERE policyId = :policyId")
+    suspend fun deleteAlerts(policyId: String)
+
+    @Query("DELETE FROM insurance_alert_log WHERE sentAt < :threshold")
+    suspend fun purgeAlertsBefore(threshold: Long)
+}

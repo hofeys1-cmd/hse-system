@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import ir.hse.system.core.bale.BaleBotConfig
 import ir.hse.system.core.fmea.FmeaAiConfig
 import ir.hse.system.core.fmea.FmeaAiMode
 import ir.hse.system.core.fmea.FmeaAssistant
@@ -30,6 +31,10 @@ class SessionStore(private val context: Context) {
         val AI_ENDPOINT = stringPreferencesKey("fmea_ai_endpoint")
         val AI_MODEL = stringPreferencesKey("fmea_ai_model")
         val AI_API_KEY = stringPreferencesKey("fmea_ai_api_key")
+        val BALE_ENABLED = booleanPreferencesKey("bale_bot_enabled")
+        val BALE_TOKEN = stringPreferencesKey("bale_bot_token")
+        val BALE_LAST_UPDATE = longPreferencesKey("bale_bot_last_update_id")
+        val BALE_LAST_POLL = longPreferencesKey("bale_bot_last_poll_at")
     }
 
     /** شناسه کاربر واردشده؛ null یعنی بدون نشست */
@@ -59,6 +64,38 @@ class SessionStore(private val context: Context) {
             model = prefs[Keys.AI_MODEL] ?: defaults.model,
             apiKey = prefs[Keys.AI_API_KEY] ?: ""
         )
+    }
+
+    /** تنظیمات ربات پیام‌رسان بله — فقط محلی روی همین دستگاه؛ توکن هرگز همگام‌سازی یا پشتیبان‌گیری نمی‌شود */
+    val baleConfig: Flow<BaleBotConfig> = context.dataStore.data.map { prefs ->
+        BaleBotConfig(
+            token = prefs[Keys.BALE_TOKEN] ?: "",
+            enabled = prefs[Keys.BALE_ENABLED] ?: false,
+            lastUpdateId = prefs[Keys.BALE_LAST_UPDATE] ?: -1L,
+            lastPollAt = prefs[Keys.BALE_LAST_POLL] ?: 0L
+        )
+    }
+
+    suspend fun setBaleToken(token: String, enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            val oldToken = prefs[Keys.BALE_TOKEN] ?: ""
+            val oldEnabled = prefs[Keys.BALE_ENABLED] ?: false
+            prefs[Keys.BALE_TOKEN] = token
+            prefs[Keys.BALE_ENABLED] = enabled
+            // با تغییر توکن، فعال‌سازی مجدد یا غیرفعال‌سازی، مکان‌نمای پیام‌ها از نو تنظیم می‌شود
+            if (token != oldToken || !enabled || (enabled && !oldEnabled)) {
+                prefs[Keys.BALE_LAST_UPDATE] = -1L
+            }
+            if (token != oldToken) prefs[Keys.BALE_LAST_POLL] = 0L
+        }
+    }
+
+    suspend fun setBaleLastUpdateId(id: Long) {
+        context.dataStore.edit { it[Keys.BALE_LAST_UPDATE] = id }
+    }
+
+    suspend fun setBaleLastPollAt(time: Long) {
+        context.dataStore.edit { it[Keys.BALE_LAST_POLL] = time }
     }
 
     suspend fun startSession(userId: String, rememberUsername: Boolean, username: String = "") {

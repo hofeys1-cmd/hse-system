@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChecklistTemplateEntity::class, ChecklistEntryEntity::class,
         DocumentEntity::class, InstructionEntity::class, InstructionReadEntity::class,
         ActivityLogEntity::class, SyncOpEntity::class, NotificationEntity::class,
-        RecycleBinEntity::class, FmeaRiskEntity::class
+        RecycleBinEntity::class, FmeaRiskEntity::class,
+        InsurancePolicyEntity::class, InsuranceAlertEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class HseDatabase : RoomDatabase() {
@@ -36,6 +37,7 @@ abstract class HseDatabase : RoomDatabase() {
     abstract fun notificationDao(): NotificationDao
     abstract fun recycleBinDao(): RecycleBinDao
     abstract fun fmeaDao(): FmeaDao
+    abstract fun insuranceDao(): InsuranceDao
 
     companion object {
         const val NAME = "hse_system.db"
@@ -119,11 +121,36 @@ abstract class HseDatabase : RoomDatabase() {
             }
         }
 
+        /** افزودن مدیریت بیمه‌نامه‌ها و دفتر هشدارهای محلی (حفظ داده‌های موجود) */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `insurance_policies` (" +
+                        "`id` TEXT NOT NULL, `ownerType` TEXT NOT NULL, `companyName` TEXT NOT NULL, " +
+                        "`policyNumber` TEXT NOT NULL, `insurerName` TEXT NOT NULL, `policyType` TEXT NOT NULL, " +
+                        "`subject` TEXT NOT NULL, `coverageAmount` TEXT NOT NULL, `premiumAmount` TEXT NOT NULL, " +
+                        "`startDate` INTEGER NOT NULL, `expiryDate` INTEGER NOT NULL, `contactPerson` TEXT NOT NULL, " +
+                        "`contactPhone` TEXT NOT NULL, `notes` TEXT NOT NULL, `renewalCount` INTEGER NOT NULL, " +
+                        "`previousExpiryDate` INTEGER NOT NULL, `lastRenewedAt` INTEGER NOT NULL, " +
+                        "`lastRenewedBy` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "`createdBy` TEXT NOT NULL, `syncState` TEXT NOT NULL, `version` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_insurance_policies_expiryDate` ON `insurance_policies` (`expiryDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_insurance_policies_updatedAt` ON `insurance_policies` (`updatedAt`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `insurance_alert_log` (" +
+                        "`alertKey` TEXT NOT NULL, `policyId` TEXT NOT NULL, `stage` TEXT NOT NULL, " +
+                        "`expiryDate` INTEGER NOT NULL, `sentAt` INTEGER NOT NULL, PRIMARY KEY(`alertKey`))"
+                )
+            }
+        }
+
         fun get(context: Context): HseDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, HseDatabase::class.java, NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }

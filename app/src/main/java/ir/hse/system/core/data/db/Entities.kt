@@ -404,3 +404,49 @@ data class FmeaRiskEntity(
     val residualActionPriority: String? get() = FmeaScoring.residualActionPriority(residualSeverity, residualOccurrence, residualDetection)?.name
     val riskTypeList: List<String> get() = riskTypes.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 }
+
+/*
+ * بیمه‌نامه پیمانکاران و مجتمع
+ * هر رکورد یک بیمه‌نامه را نگهداری می‌کند؛ تمدید با به‌روزرسانی همان رکورد (افزایش renewalCount و
+ * ثبت expiryDate قبلی) انجام می‌شود تا تاریخچه تمدید و هشدارها حفظ شوند.
+ */
+@Serializable
+@Entity(tableName = "insurance_policies", indices = [Index("expiryDate"), Index("updatedAt")])
+data class InsurancePolicyEntity(
+    @PrimaryKey override val id: String,
+    val ownerType: String = "CONTRACTOR",       // InsuranceOwnerType: CONTRACTOR | COMPLEX
+    val companyName: String = "",               // نام پیمانکار یا مجتمع
+    val policyNumber: String = "",              // شماره بیمه‌نامه
+    val insurerName: String = "",               // شرکت بیمه‌گر
+    val policyType: String = "LIABILITY",       // InsurancePolicyType
+    val subject: String = "",                   // موضوع / شرح پوشش
+    val coverageAmount: String = "",            // مبلغ پوشش (ریال)
+    val premiumAmount: String = "",             // حق بیمه (ریال)
+    val startDate: Long = 0,                    // شروع اعتبار
+    val expiryDate: Long = 0,                   // پایان اعتبار (مبنای هشدارها)
+    val contactPerson: String = "",             // رابط بیمه‌نامه
+    val contactPhone: String = "",
+    val notes: String = "",
+    val renewalCount: Int = 0,                  // تعداد تمدیدها
+    val previousExpiryDate: Long = 0,           // تاریخ انقضای دوره قبل
+    val lastRenewedAt: Long = 0,
+    val lastRenewedBy: String = "",
+    override val createdAt: Long,
+    override val updatedAt: Long,
+    override val createdBy: String = "",
+    override val syncState: String = SyncState.SYNCED.name,
+    override val version: Long = 1
+) : Syncable
+
+/**
+ * دفتر محلی هشدارهای ارسال‌شده (فقط روی همین دستگاه؛ همگام نمی‌شود و در پشتیبان‌گیری نیست).
+ * کلید یکتا: policyId|expiryDate|stage — با تمدید بیمه‌نامه، expiryDate عوض می‌شود و هشدارهای دوره جدید از نو فعال می‌شوند.
+ */
+@Entity(tableName = "insurance_alert_log")
+data class InsuranceAlertEntity(
+    @PrimaryKey val alertKey: String,
+    val policyId: String,
+    val stage: String,
+    val expiryDate: Long,
+    val sentAt: Long
+)

@@ -57,6 +57,7 @@ fun MoreScreen(onNavigate: (String) -> Unit) {
         Item(HseDestination.DEFENSE, "پدافند غیرعامل", "آسیب‌پذیری و اقدامات حفاظتی", Icons.Rounded.GppGood, HseColors.OrgBlue, Permission.VIEW_DEFENSE),
         Item(HseDestination.ENV, "محیط زیست", "پسماند، پساب، هوا، مواد خطرناک و پایش", Icons.Rounded.Eco, HseColors.SafetyGreen, Permission.VIEW_ENV),
         Item(HseDestination.FMEA, "ارزیابی ریسک FMEA", "کاربرگ رسمی، امتیازدهی S/O/D و همیار هوشمند", Icons.Rounded.Assessment, HseColors.TealBright, Permission.VIEW_FMEA),
+        Item(HseDestination.INSURANCE, "بیمه‌نامه‌ها", "پیمانکاران و مجتمع؛ ثبت، تمدید و هشدار انقضا", Icons.Rounded.HealthAndSafety, HseColors.TealBright, Permission.VIEW_INSURANCE),
         Item(HseDestination.REPORTS, "گزارش‌های مدیریتی", "آمار، روند و خروجی PDF/Excel", Icons.Rounded.BarChart, HseColors.SafetyGreen, Permission.VIEW_REPORTS)
     ).filter { it.need == null || permissions.contains(it.need) }
 

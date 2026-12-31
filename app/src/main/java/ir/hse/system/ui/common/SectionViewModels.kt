@@ -7,6 +7,7 @@ import ir.hse.system.core.checklists.StandardChecklist
 import ir.hse.system.core.data.db.*
 import ir.hse.system.core.data.model.*
 import ir.hse.system.core.data.repository.AttachmentStore
+import ir.hse.system.core.insurance.InsurancePolicyInput
 import ir.hse.system.di.AppContainer
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -395,5 +396,60 @@ class UsersViewModel(c: AppContainer) : SectionViewModel(c) {
     /** رد درخواست با ذکر دلیل */
     fun rejectRequest(request: AccountRequestEntity, reason: String, onResult: (Boolean) -> Unit) {
         viewModelScope.launch { onResult(c.requestRepo.rejectRequest(requireUser(), request, reason)) }
+    }
+}
+
+// ================= بیمه‌نامه‌ها =================
+
+class InsuranceViewModel(c: AppContainer) : SectionViewModel(c) {
+    private val repo = c.insuranceRepo
+
+    override val canEdit: Boolean
+        get() = user.value?.let { RolePermissions.of(Role.from(it.role)).contains(Permission.EDIT_INSURANCE) } == true
+
+    val policies = repo.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private suspend fun runExpiryCheck() {
+        try {
+            c.insuranceChecker.checkAndNotify()
+        } catch (e: Exception) {
+            android.util.Log.w("InsuranceViewModel", "expiry check failed", e)
+        }
+    }
+
+    fun add(input: InsurancePolicyInput, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.add(requireUser(), input)
+            runExpiryCheck()
+            onDone()
+        }
+    }
+
+    fun update(existing: InsurancePolicyEntity, input: InsurancePolicyInput, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.update(requireUser(), existing, input)
+            runExpiryCheck()
+            onDone()
+        }
+    }
+
+    fun renew(
+        policy: InsurancePolicyEntity,
+        newStartDate: Long,
+        newExpiryDate: Long,
+        newPremiumAmount: String,
+        newNotes: String,
+        onDone: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            repo.renew(requireUser(), policy, newStartDate, newExpiryDate, newPremiumAmount, newNotes)
+            runExpiryCheck()
+            onDone()
+        }
+    }
+
+    fun delete(policy: InsurancePolicyEntity) {
+        viewModelScope.launch { repo.delete(requireUser(), policy) }
     }
 }

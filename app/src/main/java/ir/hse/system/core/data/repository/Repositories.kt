@@ -5,6 +5,7 @@ import android.net.Uri
 import ir.hse.system.core.data.db.*
 import ir.hse.system.core.data.model.*
 import ir.hse.system.core.fmea.FmeaScoring
+import ir.hse.system.core.insurance.InsurancePolicyInput
 import ir.hse.system.core.sync.Cloud
 import ir.hse.system.core.sync.Collections
 import ir.hse.system.core.sync.SyncEngine
@@ -520,5 +521,112 @@ class FmeaRepository(private val db: HseDatabase, private val sync: SyncEngine, 
     suspend fun delete(user: UserEntity, risk: FmeaRiskEntity) {
         sync.moveToRecycleBin(Collections.FMEA_RISKS, risk.id, user.id, user.fullName)
         db.logDao().insert(logEntry(user, "حذف ارزیابی ریسک FMEA", "${risk.worksheetNo} - ${risk.failureMode}"))
+    }
+}
+
+// ---------------- بیمه‌نامه‌های پیمانکاران و مجتمع ----------------
+
+class InsuranceRepository(private val db: HseDatabase, private val sync: SyncEngine, private val notifier: NotificationFacade) {
+    fun observeAll() = db.insuranceDao().observeAll()
+
+    suspend fun add(user: UserEntity, input: InsurancePolicyInput): InsurancePolicyEntity {
+        val now = System.currentTimeMillis()
+        val entity = InsurancePolicyEntity(
+            id = UUID.randomUUID().toString(),
+            ownerType = input.ownerType.name,
+            companyName = input.companyName.trim(),
+            policyNumber = input.policyNumber.trim(),
+            insurerName = input.insurerName.trim(),
+            policyType = input.policyType.name,
+            subject = input.subject.trim(),
+            coverageAmount = input.coverageAmount.trim(),
+            premiumAmount = input.premiumAmount.trim(),
+            startDate = input.startDate,
+            expiryDate = input.expiryDate,
+            contactPerson = input.contactPerson.trim(),
+            contactPhone = input.contactPhone.trim(),
+            notes = input.notes.trim(),
+            createdAt = now, updatedAt = now, createdBy = user.fullName,
+            syncState = newSyncState(), version = 1
+        )
+        db.insuranceDao().upsert(entity)
+        sync.collection(Collections.INSURANCE_POLICIES)?.let { sync.enqueueUpsert(it, entity, 0) }
+        notifier.notify(
+            "بیمه‌نامه جدید ثبت شد",
+            "${entity.companyName} — ${input.policyType.fa} (شماره ${entity.policyNumber}) | انقضا: ${ir.hse.system.core.util.JalaliDate.short(entity.expiryDate)}",
+            entity.id, "INSURANCE"
+        )
+        db.logDao().insert(logEntry(user, "ثبت بیمه‌نامه", "${entity.companyName} - ${entity.policyNumber}"))
+        return entity
+    }
+
+    suspend fun update(user: UserEntity, existing: InsurancePolicyEntity, input: InsurancePolicyInput): InsurancePolicyEntity {
+        val now = System.currentTimeMillis()
+        val updated = existing.copy(
+            ownerType = input.ownerType.name,
+            companyName = input.companyName.trim(),
+            policyNumber = input.policyNumber.trim(),
+            insurerName = input.insurerName.trim(),
+            policyType = input.policyType.name,
+            subject = input.subject.trim(),
+            coverageAmount = input.coverageAmount.trim(),
+            premiumAmount = input.premiumAmount.trim(),
+            startDate = input.startDate,
+            expiryDate = input.expiryDate,
+            contactPerson = input.contactPerson.trim(),
+            contactPhone = input.contactPhone.trim(),
+            notes = input.notes.trim(),
+            updatedAt = now, version = existing.version + 1, syncState = newSyncState()
+        )
+        db.insuranceDao().upsert(updated)
+        // تغییر تاریخ انقضا، هشدارهای دوره قبلی را باطل می‌کند تا برای تاریخ جدید از نو صادر شوند
+        if (updated.expiryDate != existing.expiryDate) db.insuranceDao().deleteAlerts(existing.id)
+        sync.collection(Collections.INSURANCE_POLICIES)?.let { sync.enqueueUpsert(it, updated, existing.updatedAt) }
+        db.logDao().insert(logEntry(user, "ویرایش بیمه‌نامه", "${updated.companyName} - ${updated.policyNumber}"))
+        return updated
+    }
+
+    suspend fun renew(
+        user: UserEntity,
+        policy: InsurancePolicyEntity,
+        newStartDate: Long,
+        newExpiryDate: Long,
+        newPremiumAmount: String,
+        newNotes: String
+    ): InsurancePolicyEntity {
+        require(newExpiryDate > policy.expiryDate) { "تاریخ انقضای جدید باید پس از تاریخ انقضای فعلی باشد." }
+        val now = System.currentTimeMillis()
+        val updated = policy.copy(
+            startDate = if (newStartDate > 0) newStartDate else policy.expiryDate,
+            expiryDate = newExpiryDate,
+            previousExpiryDate = policy.expiryDate,
+            premiumAmount = newPremiumAmount.trim().ifBlank { policy.premiumAmount },
+            notes = newNotes.trim(),
+            renewalCount = policy.renewalCount + 1,
+            lastRenewedAt = now,
+            lastRenewedBy = user.fullName,
+            updatedAt = now, version = policy.version + 1, syncState = newSyncState()
+        )
+        db.insuranceDao().upsert(updated)
+        db.insuranceDao().deleteAlerts(policy.id)
+        sync.collection(Collections.INSURANCE_POLICIES)?.let { sync.enqueueUpsert(it, updated, policy.updatedAt) }
+        notifier.notify(
+            "بیمه‌نامه تمدید شد",
+            "${updated.companyName} — شماره ${updated.policyNumber} تا تاریخ ${ir.hse.system.core.util.JalaliDate.short(updated.expiryDate)} تمدید شد.",
+            updated.id, "INSURANCE"
+        )
+        db.logDao().insert(
+            logEntry(
+                user, "تمدید بیمه‌نامه",
+                "${updated.companyName} - ${updated.policyNumber} تا ${ir.hse.system.core.util.JalaliDate.short(updated.expiryDate)}"
+            )
+        )
+        return updated
+    }
+
+    suspend fun delete(user: UserEntity, policy: InsurancePolicyEntity) {
+        sync.moveToRecycleBin(Collections.INSURANCE_POLICIES, policy.id, user.id, user.fullName)
+        db.insuranceDao().deleteAlerts(policy.id)
+        db.logDao().insert(logEntry(user, "حذف بیمه‌نامه", "${policy.companyName} - ${policy.policyNumber}"))
     }
 }

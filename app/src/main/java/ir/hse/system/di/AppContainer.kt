@@ -2,6 +2,9 @@ package ir.hse.system.di
 
 import android.content.Context
 import ir.hse.system.core.auth.AuthManager
+import ir.hse.system.core.bale.BaleBotManager
+import ir.hse.system.core.insurance.InsuranceExpiryChecker
+import ir.hse.system.core.data.repository.InsuranceRepository
 import ir.hse.system.core.auth.SessionStore
 import ir.hse.system.core.data.db.HseDatabase
 import ir.hse.system.core.data.repository.BackupManager
@@ -47,6 +50,9 @@ class AppContainer private constructor(private val appContext: Context) {
     val defenseRepo = DefenseRepository(db, syncEngine, notifier)
     val envRepo = EnvironmentRepository(db, syncEngine, notifier)
     val fmeaRepo = FmeaRepository(db, syncEngine, notifier)
+    val insuranceRepo = InsuranceRepository(db, syncEngine, notifier)
+    val insuranceChecker = InsuranceExpiryChecker(db, notifier)
+    val baleBot = BaleBotManager(session, db, connectivity, scope = appScope)
     val requestRepo = AccountRequestRepository(db, syncEngine, auth)
     val checklistRepo = ChecklistRepository(db, syncEngine, notifier)
     val docRepo = DocumentRepository(db, syncEngine)
@@ -59,6 +65,16 @@ class AppContainer private constructor(private val appContext: Context) {
         appScope.launch {
             auth.ensureBootstrap()
             syncEngine.start()
+            try {
+                insuranceChecker.checkAndNotify()
+            } catch (e: Exception) {
+                android.util.Log.w("AppContainer", "insurance check failed", e)
+            }
+            try {
+                baleBot.startIfEnabled()
+            } catch (e: Exception) {
+                android.util.Log.w("AppContainer", "bale bot start failed", e)
+            }
         }
     }
 

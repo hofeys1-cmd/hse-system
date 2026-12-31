@@ -329,6 +329,18 @@ private fun StatsGrid(stats: DashboardStats, onOpen: (String) -> Unit) {
                 trend = null, modifier = Modifier.weight(1f)
             ) { onOpen(HseDestination.FMEA) }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatBox(
+                icon = Icons.Rounded.HealthAndSafety, color = HseColors.TealBright,
+                value = stats.insuranceActive, label = "بیمه‌نامه‌های معتبر",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.INSURANCE) }
+            StatBox(
+                icon = Icons.Rounded.WarningAmber, color = HseColors.WarningOrange,
+                value = stats.insuranceAlerting, label = "بیمه‌نامه نیازمند تمدید",
+                trend = null, modifier = Modifier.weight(1f)
+            ) { onOpen(HseDestination.INSURANCE) }
+        }
     }
 }
 
@@ -415,7 +427,8 @@ private fun QuickAccessGrid(permissions: Set<Permission>, onOpen: (String) -> Un
         QuickItem("گزارش‌ها", Icons.Rounded.BarChart, HseColors.BrightGreen, HseDestination.REPORTS, listOf(Permission.VIEW_REPORTS)),
         QuickItem("کنترل اسناد", Icons.Rounded.Folder, HseColors.TealBright, HseDestination.DOCUMENTS, listOf(Permission.VIEW_DOCS)),
         QuickItem("دستورالعمل‌ها", Icons.Rounded.Description, HseColors.Amber, HseDestination.INSTRUCTIONS),
-        QuickItem("چک‌لیست‌ها", Icons.AutoMirrored.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS))
+        QuickItem("چک‌لیست‌ها", Icons.AutoMirrored.Rounded.Assignment, HseColors.Violet, HseDestination.CHECKLISTS, listOf(Permission.FILL_CHECKLISTS, Permission.MANAGE_CHECKLISTS)),
+        QuickItem("بیمه‌نامه‌ها", Icons.Rounded.HealthAndSafety, HseColors.TealBright, HseDestination.INSURANCE, listOf(Permission.VIEW_INSURANCE))
     )
     val items = all.filter { item ->
         item.permissions.isEmpty() || item.permissions.any { it in permissions }

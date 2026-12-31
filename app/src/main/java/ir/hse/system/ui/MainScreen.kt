@@ -35,6 +35,7 @@ import ir.hse.system.ui.fire.FireScreen
 import ir.hse.system.ui.fmea.FmeaScreen
 import ir.hse.system.ui.hse.HseScreen
 import ir.hse.system.ui.instructions.InstructionsScreen
+import ir.hse.system.ui.insurance.InsuranceScreen
 import ir.hse.system.ui.logs.LogsScreen
 import ir.hse.system.ui.medical.MedicalScreen
 import ir.hse.system.ui.more.MoreScreen
@@ -85,6 +86,7 @@ fun MainScreen(onLogout: () -> Unit) {
             composable(HseDestination.DEFENSE) { DefenseScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.ENV) { EnvironmentScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.FMEA) { FmeaScreen(onBack = { navController.popBackStack() }) }
+            composable(HseDestination.INSURANCE) { InsuranceScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.CHECKLISTS) { ChecklistsScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.DOCUMENTS) { DocumentsScreen(onBack = { navController.popBackStack() }) }
             composable(HseDestination.INSTRUCTIONS) { InstructionsScreen(onBack = { navController.popBackStack() }) }

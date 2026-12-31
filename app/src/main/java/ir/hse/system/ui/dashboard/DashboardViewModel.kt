@@ -37,6 +37,8 @@ data class DashboardStats(
     val envOpen: Int = 0,
     val fmeaRisks: Int = 0,
     val fmeaHigh: Int = 0,
+    val insuranceActive: Int = 0,
+    val insuranceAlerting: Int = 0,
     // درصد تغییر نسبت به ۳۰ روز قبل (null یعنی داده‌ای برای مقایسه نیست)
     val instructionsTrend: Int? = null,
     val checklistsTrend: Int? = null,
@@ -90,10 +92,12 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     val stats: StateFlow<DashboardStats> = combine(
-        domainFlow, extraFlow, c.hseRepo.observeUrgent(), c.fmeaRepo.observeAll()
-    ) { d, e, urgent, fmea ->
+        domainFlow, extraFlow, c.hseRepo.observeUrgent(), c.fmeaRepo.observeAll(), c.insuranceRepo.observeAll()
+    ) { d, e, urgent, fmea, insurance ->
         val incidents = d.reports.filter { it.type in setOf("INCIDENT", "NEAR_MISS") }
         val fmeaSummary = ir.hse.system.core.fmea.FmeaSummary.from(fmea)
+        val now = System.currentTimeMillis()
+        val insuranceDays = insurance.map { ir.hse.system.core.insurance.InsuranceRules.daysUntil(it.expiryDate, now) }
         DashboardStats(
             instructions = d.instructionsAll.count { it.published },
             activeDocs = d.docsAll.count { it.status == "APPROVED" },
@@ -112,6 +116,8 @@ class DashboardViewModel(private val c: AppContainer) : ViewModel() {
             envOpen = e.envOpen,
             fmeaRisks = fmeaSummary.total,
             fmeaHigh = fmeaSummary.highPriority,
+            insuranceActive = insuranceDays.count { it in 0..Int.MAX_VALUE },
+            insuranceAlerting = insuranceDays.count { it != Int.MIN_VALUE && it <= ir.hse.system.core.insurance.InsuranceRules.REMINDER_DAYS },
             instructionsTrend = trendPercent(d.instructionsAll.map { it.createdAt }),
             checklistsTrend = trendPercent(d.entriesAll.map { it.createdAt }),
             docsTrend = trendPercent(d.docsAll.map { it.createdAt }),

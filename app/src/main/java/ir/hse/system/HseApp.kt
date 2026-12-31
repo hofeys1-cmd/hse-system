@@ -2,6 +2,8 @@ package ir.hse.system
 
 import android.app.Application
 import android.content.Context
+import ir.hse.system.core.bale.BaleBotWorker
+import ir.hse.system.core.insurance.InsuranceExpiryWorker
 import ir.hse.system.core.notifications.NotificationHelper
 import ir.hse.system.core.sync.Cloud
 import ir.hse.system.core.sync.SyncWorker
@@ -23,5 +25,7 @@ class HseApp : Application() {
         Cloud.init(this)
         container.initialize()
         SyncWorker.schedule(this)
+        InsuranceExpiryWorker.schedule(this)
+        BaleBotWorker.schedule(this)
     }
 }

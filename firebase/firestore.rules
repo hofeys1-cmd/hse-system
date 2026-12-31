@@ -162,6 +162,25 @@ service cloud.firestore {
       allow delete: if isActive() && (isSuperAdmin() || isHseManager() || isEnvManager());
     }
 
+    // ---------- بیمه‌نامه‌های پیمانکاران و مجتمع ----------
+    // خواندن برای همه کاربران فعال (VIEW_INSURANCE در مجوزهای پایه)؛
+    // ثبت/ویرایش/تمدید/حذف فقط مدیر کل سیستم و مدیر HSE (EDIT_INSURANCE).
+    match /insurance_policies/{policyId} {
+      allow read: if isActive();
+      allow create: if isActive() && (isSuperAdmin() || isHseManager())
+        && request.resource.data.createdBy is string
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt is number
+        && request.resource.data.expiryDate is number
+        && request.resource.data.policyNumber is string
+        && request.resource.data.companyName is string;
+      allow update: if isActive() && (isSuperAdmin() || isHseManager())
+        && ownershipKept()
+        && request.resource.data.updatedAt is number
+        && request.resource.data.expiryDate is number;
+      allow delete: if isActive() && (isSuperAdmin() || isHseManager());
+    }
+
     // ---------- چک‌لیست‌ها ----------
     match /checklist_templates/{templateId} {
       allow read: if isActive();
