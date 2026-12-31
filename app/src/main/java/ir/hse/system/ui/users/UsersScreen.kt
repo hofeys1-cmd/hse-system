@@ -47,7 +47,10 @@ fun UsersScreen(onBack: () -> Unit) {
     val logs by vm.logs.collectAsState()
     val requests by vm.requests.collectAsState()
     val pendingCount by vm.pendingRequests.collectAsState()
-    val canManage = vm.canEdit
+    val currentUser by vm.user.collectAsState()
+    val canManage = currentUser?.let {
+        RolePermissions.of(Role.from(it.role)).contains(Permission.MANAGE_USERS)
+    } == true
 
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
@@ -60,6 +63,12 @@ fun UsersScreen(onBack: () -> Unit) {
     var rejectTarget by remember { mutableStateOf<AccountRequestEntity?>(null) }
 
     SectionScaffold(title = "مدیریت کاربران", onBack = onBack) {
+        if (currentUser == null) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            return@SectionScaffold
+        }
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("کاربران") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = {
