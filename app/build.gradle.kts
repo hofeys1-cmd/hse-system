@@ -20,8 +20,8 @@ android {
         applicationId = "ir.hse.system"
         minSdk = 24
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.4.2"
         vectorDrawables { useSupportLibrary = true }
     }
     buildToolsVersion = "34.0.0"

@@ -20,7 +20,13 @@ object Cloud {
     var configured: Boolean = false
         private set
 
+    /** Context برنامه برای ساخت نمونه‌های ثانویه FirebaseApp (ایجاد کاربر توسط مدیر) */
+    @Volatile
+    var appContext: Context? = null
+        private set
+
     fun init(context: Context): Boolean {
+        appContext = context.applicationContext
         configured = try {
             FirebaseApp.getApps(context).isNotEmpty() ||
                     FirebaseApp.initializeApp(context) != null

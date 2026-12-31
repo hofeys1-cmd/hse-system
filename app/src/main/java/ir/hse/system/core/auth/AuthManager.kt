@@ -1,9 +1,16 @@
 package ir.hse.system.core.auth
 
+import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
 import ir.hse.system.core.data.db.AccountRequestEntity
 import ir.hse.system.core.data.db.ActivityLogEntity
@@ -39,7 +46,9 @@ sealed class LoginResult {
  *             برای ورود آفلاین، هش رمز ورود موفق آخر به‌صورت محلی نگهداری می‌شود.
  * Local Mode: احراز هویت کاملاً محلی با PBKDF2.
  *
- * هش رمز هرگز به ابر ارسال نمی‌شود و عملیات مدیریتی کاربران در حالت ابری فقط از طریق Cloud Functions انجام می‌شود.
+ * هش رمز هرگز به ابر ارسال نمی‌شود. در حالت ابری، حساب‌های Firebase Auth از طریق نمونه ثانویه
+ * FirebaseApp ساخته می‌شوند و پروفایل کاربر مستقیماً در Firestore (طبق قوانین امنیتی) ثبت می‌شود؛
+ * بنابراین تأیید حساب نیازی به Cloud Functions ندارد و روی پلن رایگان Spark هم کار می‌کند.
  */
 class AuthManager(
     private val db: HseDatabase,
@@ -89,15 +98,18 @@ class AuthManager(
                         return LoginResult.Failure("حساب کاربری شما غیرفعال شده است")
                     }
                     val cached = dao.byId(firebaseUser.uid)
+                    // بدون پروفایل تأییدشده (سند users در Firestore) ورود مجاز نیست
+                    val baseProfile = profile ?: cached
+                    if (baseProfile == null) {
+                        Cloud.auth!!.signOut()
+                        return LoginResult.Failure("حساب کاربری شما هنوز تأیید نشده است؛ اگر درخواست ثبت کرده‌اید منتظر تأیید مدیر کل سیستم باشید")
+                    }
                     // ذخیره هش محلی رمز برای امکان ورود آفلاین در آینده
                     val salt = cached?.passwordSalt?.takeIf { it.isNotBlank() } ?: PasswordHasher.newSalt()
                     val localHash = PasswordHasher.hash(password, salt)
-                    val local = (profile ?: cached ?: profileFromToken(firebaseUser.uid))?.copy(
+                    val local = baseProfile.copy(
                         passwordHash = localHash, passwordSalt = salt, lastLoginAt = now
-                    ) ?: run {
-                        Cloud.auth!!.signOut()
-                        return LoginResult.Failure("پروفایل کاربری یافت نشد؛ با مدیر سامانه تماس بگیرید")
-                    }
+                    )
                     dao.upsert(local)
                     // ثبت زمان آخرین ورود در ابر (بدون انتظار)
                     Cloud.db?.collection(Collections.USERS)?.document(local.id)
@@ -298,25 +310,6 @@ class AuthManager(
         }
     }
 
-    private suspend fun profileFromToken(uid: String): UserEntity? {
-        return try {
-            val firebaseUser = Cloud.auth!!.currentUser ?: return null
-            val token = firebaseUser.getIdToken(false).await()
-            val role = (token.claims["role"] as? String) ?: Role.USER.name
-            val now = System.currentTimeMillis()
-            UserEntity(
-                id = uid,
-                username = firebaseUser.email?.substringBefore('@') ?: uid,
-                fullName = firebaseUser.displayName ?: "کاربر",
-                email = firebaseUser.email ?: "",
-                role = role,
-                createdAt = now, updatedAt = now
-            )
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     suspend fun logout() {
         val userId = session.currentUserId()
         val user = userId?.let { dao.byId(it) }
@@ -364,7 +357,14 @@ class AuthManager(
             val (ok, serverError) = callFunctionDetailed(
                 "resetUserPassword", mapOf("id" to user.id, "password" to temp)
             )
-            if (!ok) return "" to serverError
+            if (!ok) {
+                val message = if (serverError.contains("مستقر نشده")) {
+                    "تغییر رمز کاربر دیگر در پلن رایگان Firebase (Spark) به Cloud Functions نیاز دارد که فعال نیست. " +
+                            "راه‌حل: در Firebase Console → Authentication کاربر «${user.username}@hse.local» را باز کنید و رمز را دستی تغییر دهید، " +
+                            "یا کاربر با نام کاربری جدید درخواست حساب ثبت کند."
+                } else serverError
+                return "" to message
+            }
         }
         val salt = PasswordHasher.newSalt()
         dao.updatePassword(user.id, PasswordHasher.hash(temp, salt), salt, true, System.currentTimeMillis())
@@ -372,7 +372,11 @@ class AuthManager(
         return temp to ""
     }
 
-    /** ایجاد کاربر توسط مدیر — در حالت ابری فقط از طریق Cloud Function امن */
+    /**
+     * ایجاد کاربر توسط مدیر
+     * در حالت ابری: حساب Firebase Auth با نمونه ثانویه ساخته می‌شود (نشست مدیر قطع نمی‌شود)،
+     * سپس پروفایل بدون هیچ فیلد رمزی در Firestore نوشته می‌شود؛ بدون نیاز به Cloud Functions.
+     */
     suspend fun createUser(
         byAdmin: UserEntity,
         username: String, fullName: String, phone: String,
@@ -382,6 +386,8 @@ class AuthManager(
         when {
             !USERNAME_REGEX.matches(uname) -> return false to "نام کاربری فقط با حروف لاتین، رقم، نقطه و زیرخط (حداقل ۳ کاراکتر)"
             fullName.isBlank() -> return false to "نام و نام خانوادگی الزامی است"
+            fullName.trim().length > 80 -> return false to "نام و نام خانوادگی حداکثر ۸۰ کاراکتر است"
+            phone.trim().length > 20 -> return false to "شماره موبایل معتبر نیست"
             password.length < 6 -> return false to "رمز عبور باید حداقل ۶ کاراکتر باشد"
             dao.findByLogin(uname) != null -> return false to "نام کاربری تکراری است"
             phone.isNotBlank() && dao.findByLogin(phone.trim()) != null -> return false to "این شماره موبایل قبلاً ثبت شده است"
@@ -391,7 +397,7 @@ class AuthManager(
         }
 
         val now = System.currentTimeMillis()
-        val user = UserEntity(
+        val baseUser = UserEntity(
             id = UUID.randomUUID().toString(),
             username = uname,
             fullName = fullName.trim(),
@@ -406,51 +412,137 @@ class AuthManager(
         )
 
         if (Cloud.configured) {
-            val (ok, serverError) = callFunctionDetailed(
-                "createUser",
-                mapOf(
-                    "id" to user.id, "username" to uname, "fullName" to user.fullName,
-                    "phone" to user.phone, "role" to role.name, "password" to password,
-                    "mustChangePassword" to mustChange
-                )
-            )
-            if (!ok) return false to serverError
-            dao.upsert(user)
+            val (uid, authError) = createCloudAuthUser(baseUser.email, password)
+            if (uid == null) return false to authError.ifBlank { "ایجاد حساب در سرور انجام نشد" }
+            val cloudUser = baseUser.copy(id = uid)
+            val saveError = writeCloudUser(cloudUser)
+            if (saveError.isNotBlank()) return false to saveError
+            dao.upsert(cloudUser)
         } else {
             val salt = PasswordHasher.newSalt()
-            dao.upsert(user.copy(passwordHash = PasswordHasher.hash(password, salt), passwordSalt = salt))
+            dao.upsert(baseUser.copy(passwordHash = PasswordHasher.hash(password, salt), passwordSalt = salt))
         }
-        log(byAdmin, "ایجاد کاربر", "کاربر «${user.fullName}» با نقش ${role.fa} ایجاد شد")
+        log(byAdmin, "ایجاد کاربر", "کاربر «${baseUser.fullName}» با نقش ${role.fa} ایجاد شد")
         return true to ""
+    }
+
+    /** ساخت حساب در Firebase Auth با نمونه ثانویه تا نشست مدیر کل سیستم دست‌نخورده بماند */
+    private suspend fun createCloudAuthUser(email: String, password: String): Pair<String?, String> {
+        val context = Cloud.appContext ?: return null to "پیکربندی سرور در دسترس نیست"
+        val secondaryApp: FirebaseApp = try {
+            FirebaseApp.getInstance(SECONDARY_APP)
+        } catch (e: IllegalStateException) {
+            try {
+                FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, SECONDARY_APP)
+                    ?: return null to "پیکربندی سرور در دسترس نیست"
+            } catch (e2: Exception) {
+                return null to "پیکربندی سرور در دسترس نیست"
+            }
+        }
+        val auth = FirebaseAuth.getInstance(secondaryApp)
+        return try {
+            val result = auth.createUserWithEmailAndPassword(email, password).await()
+            val uid = result.user?.uid
+            runCatching { auth.signOut() }
+            if (uid.isNullOrBlank()) null to "ایجاد حساب در سرور انجام نشد" else uid to ""
+        } catch (e: FirebaseAuthUserCollisionException) {
+            null to "این نام کاربری در سرور Firebase قبلاً ثبت شده است"
+        } catch (e: FirebaseAuthWeakPasswordException) {
+            null to "رمز عبور باید حداقل ۶ کاراکتر باشد"
+        } catch (e: FirebaseAuthInvalidCredentialsException) {
+            null to "نام کاربری برای ثبت در سرور معتبر نیست"
+        } catch (e: FirebaseAuthException) {
+            null to when (e.errorCode) {
+                "ERROR_OPERATION_NOT_ALLOWED" ->
+                    "ورود با ایمیل/رمز در Firebase Authentication فعال نیست؛ در کنسول Firebase بخش Authentication → Sign-in method گزینه Email/Password را فعال کنید"
+                "ERROR_API_NOT_AVAILABLE", "ERROR_INTERNAL_ERROR" ->
+                    "سرویس احراز هویت Firebase در دسترس نیست؛ اتصال اینترنت را بررسی کنید"
+                else -> "خطای سرور احراز هویت: ${e.message ?: e.errorCode}"
+            }
+        } catch (e: FirebaseNetworkException) {
+            null to "ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید"
+        } catch (e: Exception) {
+            null to "ایجاد حساب روی سرور انجام نشد؛ اتصال اینترنت را بررسی کنید"
+        }
+    }
+
+    /**
+     * ثبت سند پروفایل کاربر در Firestore (بدون فیلدهای رمز).
+     * در صورت خطای موقت شبکه، از صف همگام‌سازی ارسال می‌شود؛ خطای قوانین امنیتی برگردانده می‌شود.
+     */
+    private suspend fun writeCloudUser(user: UserEntity): String {
+        val firestore = Cloud.db ?: return ""
+        val collection = syncEngine.collection(Collections.USERS) ?: return "خطای داخلی همگام‌سازی کاربران"
+        return try {
+            val payload = collection.serialize(user)
+            firestore.collection(Collections.USERS).document(user.id)
+                .set(syncJson.parseToJsonElement(payload).jsonObject.toFirestoreMap()).await()
+            ""
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                "قوانین امنیتی Firestore اجازه ثبت پروفایل کاربر را ندادند؛ قوانین جدید (firestore.rules) را مستقر کنید"
+            } else {
+                syncEngine.enqueueUpsert(collection, user, 0)
+                ""
+            }
+        } catch (e: Exception) {
+            syncEngine.enqueueUpsert(collection, user, 0)
+            ""
+        }
     }
 
     suspend fun setUserEnabled(byAdmin: UserEntity, user: UserEntity, enabled: Boolean): Boolean {
         if (user.id == byAdmin.id && !enabled) return false
-        if (Cloud.configured && !callFunction("setUserEnabled", mapOf("id" to user.id, "enabled" to enabled))) {
+        val now = System.currentTimeMillis()
+        if (Cloud.configured && !updateCloudUser(user.id, mapOf("enabled" to enabled), now)) {
             return false
         }
-        dao.setEnabled(user.id, enabled, System.currentTimeMillis())
+        dao.setEnabled(user.id, enabled, now)
         log(byAdmin, if (enabled) "فعال‌سازی کاربر" else "غیرفعال‌سازی کاربر", user.username)
         return true
     }
 
     suspend fun setRole(byAdmin: UserEntity, user: UserEntity, role: Role): Boolean {
-        if (Cloud.configured && !callFunction("setUserRole", mapOf("id" to user.id, "role" to role.name))) {
+        val now = System.currentTimeMillis()
+        if (Cloud.configured && !updateCloudUser(user.id, mapOf("role" to role.name), now)) {
             return false
         }
-        dao.setRole(user.id, role.name, System.currentTimeMillis())
+        dao.setRole(user.id, role.name, now)
         log(byAdmin, "تغییر نقش کاربر", "${user.username} → ${role.fa}")
         return true
     }
 
-    suspend fun updateProfile(user: UserEntity, fullName: String, phone: String): Boolean {
-        if (fullName.isBlank()) return false
-        dao.updateProfile(user.id, fullName.trim(), phone.trim(), System.currentTimeMillis())
-        return true
+    /** به‌روزرسانی مستقیم سند کاربر در Firestore توسط مدیر کل سیستم (طبق قوانین سرور) */
+    private suspend fun updateCloudUser(uid: String, fields: Map<String, Any>, now: Long): Boolean {
+        val firestore = Cloud.db ?: return true
+        return try {
+            firestore.collection(Collections.USERS).document(uid)
+                .update(fields + mapOf("updatedAt" to now, "version" to FieldValue.increment(1)))
+                .await()
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
-    private suspend fun callFunction(name: String, data: Map<String, Any?>): Boolean =
-        callFunctionDetailed(name, data).first
+    suspend fun updateProfile(user: UserEntity, fullName: String, phone: String): Boolean {
+        if (fullName.isBlank()) return false
+        val now = System.currentTimeMillis()
+        dao.updateProfile(user.id, fullName.trim(), phone.trim(), now)
+        if (Cloud.configured) {
+            try {
+                Cloud.db?.collection(Collections.USERS)?.document(user.id)?.update(
+                    mapOf(
+                        "fullName" to fullName.trim(),
+                        "phone" to phone.trim(),
+                        "updatedAt" to now,
+                        "version" to FieldValue.increment(1)
+                    )
+                )?.await()
+            } catch (e: Exception) { }
+        }
+        return true
+    }
 
     /** اجرای Cloud Function با تشخیص دقیق خطا (مستقرنشدن توابع، تداخل نام کاربری، شبکه و…) */
     private suspend fun callFunctionDetailed(name: String, data: Map<String, Any?>): Pair<Boolean, String> {
@@ -462,7 +554,7 @@ class AuthManager(
             false to when (e.code) {
                 FirebaseFunctionsException.Code.NOT_FOUND,
                 FirebaseFunctionsException.Code.UNIMPLEMENTED ->
-                    "توابع ابری (Cloud Functions) روی سرور مستقر نشده‌اند؛ برای عملیات مدیریت کاربران در حالت ابری باید پلن Blaze فعال و توابع مستقر شوند (یا کاربر در Firebase Console ساخته شود)"
+                    "توابع ابری (Cloud Functions) روی سرور مستقر نشده‌اند؛ اگر پلن Blaze فعال شود و توابع مستقر شوند این قابلیت فعال می‌شود"
                 FirebaseFunctionsException.Code.ALREADY_EXISTS ->
                     "این نام کاربری در سرور Firebase قبلاً ثبت شده است"
                 FirebaseFunctionsException.Code.PERMISSION_DENIED ->
@@ -500,6 +592,7 @@ class AuthManager(
 
     companion object {
         const val DEFAULT_ADMIN_PASSWORD = "Admin@123"
+        private const val SECONDARY_APP = "hse-provisioning"
         private val USERNAME_REGEX = Regex("^[A-Za-z0-9._]{3,32}$")
     }
 }

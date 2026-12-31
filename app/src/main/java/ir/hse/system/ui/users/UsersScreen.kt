@@ -189,7 +189,7 @@ fun UsersScreen(onBack: () -> Unit) {
                         Button(onClick = {
                             vm.resetPassword(user) { tempPassword = it }
                         }) { Text("صدور رمز موقت") }
-                    } else {
+                    } else if (tempPassword.length == 6 && tempPassword.all { it.isDigit() }) {
                         Surface(
                             color = HseColors.LightBlue,
                             shape = RoundedCornerShape(10.dp)
@@ -207,6 +207,14 @@ fun UsersScreen(onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    } else {
+                        Text(
+                            tempPassword,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { tempPassword = "" }) { Text("تلاش مجدد") }
                     }
                 }
             },
